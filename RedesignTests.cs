@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Reflection;
 using System.IO;
 using System.Linq;
@@ -96,6 +96,7 @@ public partial class Desk {
                 using(var stream=File.Create(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)),name+".png")))encoder.Save(stream);
             };
             CheckStudio(englishUi&&d.section.Text=="Library"&&d.DisplayName("weather")=="Weather"&&UiCulture.Name=="en-US","English shell and widget names");
+            d.CheckWidgetPositionMenu();log.Add("PASS English widget menu locks and unlocks without moving the widget");
             measure();
             var footerVersion=CheckSidebarVersion(d,"Version ");
             var footerY=footerVersion.TranslatePoint(new Point(),d.stage).Y;
@@ -104,6 +105,7 @@ public partial class Desk {
             CheckStudio(footerVersion.TranslatePoint(new Point(),d.stage).Y>395&&footerVersion.TranslatePoint(new Point(),d.stage).Y<450,"Version stays pinned when window shrinks");
             measure();
             d.search.Text="Clock";CheckStudio(d.covers["clock"].Visibility==Visibility.Visible&&d.covers["music"].Visibility==Visibility.Collapsed,"English search");
+            d.search.Text="цпу gpu";CheckStudio(d.covers["pulse"].Visibility==Visibility.Visible&&d.covers["weather"].Visibility==Visibility.Collapsed,"English gallery supports mixed language and reordered aliases");
             d.search.Clear();capture("en-library");
             var userNote=d.CreateExtra(true,"Личная заметка");CheckStudio(d.DisplayName(userNote)=="Личная заметка","User note names are not translated");
             var clock=d.p.Layout["clock"];clock.Material="Тема";d.EditWidget("clock");var drawer=d.stage.Children[1];
@@ -232,7 +234,8 @@ public partial class Desk {
             var preset=Path.Combine(fakeNotes,"welcome-profile.json");
             CheckStudio(ReadProfile(preset).StudioWelcomePending,"Clean install opens onboarding");
             Directory.CreateDirectory(fakeNotes);CheckFirstRunDefaults(preset);
-            CheckUpdateTransfer().GetAwaiter().GetResult();CheckLyricsTrafficCaps();d.CheckFullscreenSettings();d.CheckDesktopWidgetZOrder();d.CheckLiveDesktopDrag();CheckProfileRecovery(Path.Combine(fakeNotes,"recovery-profile.json"));d.CheckLibrarySurfaceDefaults();d.CheckCalendarTodayMarker();d.CheckDuplicateWidgets();d.CheckSlotChangeHistory();d.CheckCalendarAgenda();d.CheckNetworkHealthWidget();d.CheckSlot12Registry();d.CheckSlot12Daily();d.CheckSlot12Media();d.CheckSlot12System();d.CheckSlot12LiveData();d.CheckSlot12WallpaperCatalog();d.CheckSlot12LiveWallpaper();
+            CheckUpdateTransfer().GetAwaiter().GetResult();CheckLyricsTrafficCaps();d.CheckFullscreenSettings();d.CheckDesktopWidgetZOrder();d.CheckLiveDesktopDrag();d.CheckWidgetPositionMenu();
+            log.Add("PASS Russian widget menu locks and unlocks, preserves position and click-through");CheckProfileRecovery(Path.Combine(fakeNotes,"recovery-profile.json"));d.CheckLibrarySurfaceDefaults();d.CheckCalendarTodayMarker();d.CheckDuplicateWidgets();d.CheckSlotChangeHistory();d.CheckCalendarAgenda();d.CheckNetworkHealthWidget();d.CheckSlot12Registry();d.CheckSlot12Daily();d.CheckSlot12Media();d.CheckSlot12System();d.CheckSlot12LiveData();d.CheckSlot12WallpaperCatalog();d.CheckSlot12LiveWallpaper();
             Directory.CreateDirectory(fakeNotes);File.WriteAllText(preset+".bak","{}");
             CheckStudio(!ReadProfile(preset).StudioWelcomePending,"Upgrade or recovered profile skips onboarding");
             File.WriteAllText(preset,json.Serialize(new Profile{StudioWelcomePending=true}));
@@ -304,6 +307,10 @@ public partial class Desk {
             d.PaintVolume(42);CheckStudio(d.volumeSlider.Value==42&&ReferenceEquals(speaker,d.volumeToggle.Content)&&ReferenceEquals(unchanged,speaker.Data),"External volume updates keep the icon");
             log.Add("PASS added-only, undo, empty search, focus affordance and idle glow release");
             capture("01-library");d.search.Text="Часы";CheckStudio(d.covers["clock"].Visibility==Visibility.Visible&&d.covers["music"].Visibility==Visibility.Collapsed,"Gallery search");d.search.Clear();
+            d.search.Text="paint  рисовалка";CheckStudio(d.covers["s12-drawing"].Visibility==Visibility.Visible&&d.covers["weather"].Visibility==Visibility.Collapsed,"Russian gallery matches natural aliases with repeated whitespace");
+            var clearLibrarySearch=StudioTestChildren(d.galleryContent).OfType<Button>().Single(x=>x.Name=="LibrarySearchClear");
+            clearLibrarySearch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            CheckStudio(d.search.Text==""&&clearLibrarySearch.Visibility==Visibility.Collapsed&&d.filter=="Все","Inline clear leaves library filters intact");
             CheckStudio(ClockType(436,210,1,true)>ClockType(218,105,1,true),"Clock digits grow with window");d.CheckClockFontFits();
             foreach(string tileId in ids.Where(id=>id!="clock").Concat(new[]{"custom-fixture"})){
                 var baseline=StudioStartingSize(tileId);var draftTile=new Placement();

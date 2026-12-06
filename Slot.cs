@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -179,6 +179,7 @@ public partial class Desk : Window {
             if(manager!=null){
                 manager.CurrentSessionChanged+=(s,e)=>Dispatcher.BeginInvoke(new Action(Bind));
                 manager.SessionsChanged+=(s,e)=>Dispatcher.BeginInvoke(new Action(Bind));
+                Application.Current.Exit+=(s,e)=>WatchMusicPlayback(new GlobalSystemMediaTransportControlsSession[0]);
                 Bind();
             }
         }catch(Exception){}
@@ -192,23 +193,71 @@ public partial class Desk : Window {
         try{return item.GetPlaybackInfo().PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;}
         catch(Exception){return false;}
     }
-    static T PickMusicSession<T>(T preferred,IEnumerable<T> available,Func<T,bool> isPlaying) where T:class {
-        if(preferred!=null&&isPlaying(preferred))return preferred;
-        var sessions=available.Where(x=>x!=null).ToArray();
-        var active=sessions.Where(isPlaying).Take(2).ToArray();
-        if(active.Length==1)return active[0];
-        return preferred??active.FirstOrDefault()??sessions.FirstOrDefault();
+    static readonly HashSet<string> MusicApplicationIds=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
+        "Spotify","Spotify.exe","SpotifyAB.SpotifyMusic","SpotifyMusic","YandexMusic","YandexMusic.exe",
+        "Yandex Music","Yandex Music.exe","Yandex.Music","ru.yandex.music","AppleMusic","AppleMusic.exe",
+        "AppleInc.AppleMusicWin","iTunes","iTunes.exe","TIDAL","TIDAL.exe","com.tidal.desktop","Deezer","Deezer.exe",
+        "AmazonMusic","Amazon Music.exe","AmazonMusic.exe","foobar2000","foobar2000.exe","MusicBee","MusicBee.exe",
+        "AIMP","AIMP.exe","Winamp","Winamp.exe"
+    };
+    static bool IsDedicatedMusicApplication(string app){
+        if(String.IsNullOrWhiteSpace(app))return false;
+        app=app.Trim();
+        int slash=Math.Max(app.LastIndexOf('\\'),app.LastIndexOf('/'));
+        if(slash>=0)app=app.Substring(slash+1);
+        int packaged=app.IndexOf('!');
+        if(packaged>=0)app=app.Substring(0,packaged);
+        int publisher=app.IndexOf('_');
+        if(publisher>=0)app=app.Substring(0,publisher);
+        return MusicApplicationIds.Contains(app);
+    }
+    static bool IsDedicatedMusicSession(GlobalSystemMediaTransportControlsSession item){
+        try{return IsDedicatedMusicApplication(item.SourceAppUserModelId);}
+        catch(Exception){return false;}
+    }
+    static T PickMusicSession<T>(T preferred,IEnumerable<T> available,Func<T,bool> isPlaying,Func<T,bool> isMusic=null) where T:class {
+        var best=preferred;int bestRank=preferred==null?-1:MusicSessionRank(preferred,isPlaying,isMusic);
+        foreach(var item in available){
+            if(item==null||ReferenceEquals(item,preferred))continue;
+            int rank=MusicSessionRank(item,isPlaying,isMusic);
+            if(rank>bestRank){best=item;bestRank=rank;}
+            if(bestRank==2)break;
+        }
+        return best;
+    }
+    static int MusicSessionRank<T>(T session,Func<T,bool> isPlaying,Func<T,bool> isMusic){
+        return !isPlaying(session)?0:isMusic!=null&&isMusic(session)?2:1;
+    }
+    readonly HashSet<GlobalSystemMediaTransportControlsSession> watchedMusicSessions=new HashSet<GlobalSystemMediaTransportControlsSession>();
+    int mediaPlaybackBindQueued;
+    void WatchMusicPlayback(IEnumerable<GlobalSystemMediaTransportControlsSession> available){
+        var next=new HashSet<GlobalSystemMediaTransportControlsSession>(available);
+        foreach(var old in watchedMusicSessions.Where(x=>!next.Contains(x)).ToArray()){
+            try{old.PlaybackInfoChanged-=PlaybackChanged;}catch(Exception){}
+            watchedMusicSessions.Remove(old);
+        }
+        foreach(var item in next){
+            if(item==null||watchedMusicSessions.Contains(item))continue;
+            try{item.PlaybackInfoChanged+=PlaybackChanged;watchedMusicSessions.Add(item);}catch(Exception){}
+        }
     }
     void Bind() {
         if(manager==null||quitting||fullscreenPaused)return;
-        var preferred=manager.GetCurrentSession();
-        if(!IsLiveMedia(preferred))preferred=PickMusicSession<GlobalSystemMediaTransportControlsSession>(preferred,manager.GetSessions(),IsLiveMedia);
+        GlobalSystemMediaTransportControlsSession current;
+        GlobalSystemMediaTransportControlsSession[] sessions;
+        try{
+            current=manager.GetCurrentSession();
+            sessions=manager.GetSessions().Where(x=>x!=null).ToArray();
+        }catch(Exception){return;}
+        WatchMusicPlayback(current==null?sessions:sessions.Concat(new[]{current}));
+        var preferred=PickMusicSession(current,sessions,IsLiveMedia,IsDedicatedMusicSession);
         if(ReferenceEquals(session,preferred)){if(session!=null&&!readingTrack)UpdatePlayer();return;}
-        if(session!=null) { session.PlaybackInfoChanged-=PlaybackChanged; session.TimelinePropertiesChanged-=TimelineChanged; session.MediaPropertiesChanged-=Metadata; }
+        if(session!=null) { session.TimelinePropertiesChanged-=TimelineChanged; session.MediaPropertiesChanged-=Metadata; }
         session=preferred;
-        if(session!=null) { session.PlaybackInfoChanged+=PlaybackChanged; session.TimelinePropertiesChanged+=TimelineChanged; session.MediaPropertiesChanged+=Metadata; }
+        if(session!=null) { session.TimelinePropertiesChanged+=TimelineChanged; session.MediaPropertiesChanged+=Metadata; }
         RefreshTrack();
     }
+
     void Metadata(GlobalSystemMediaTransportControlsSession s, MediaPropertiesChangedEventArgs e) {
         Dispatcher.BeginInvoke(new Action(()=>{if(ReferenceEquals(s,session))RefreshTrack();}));
     }

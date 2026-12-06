@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -159,6 +159,21 @@ public partial class Desk {
             ReferenceEquals(PickMusicSession(paused,new[]{paused,active},isPlaying),active)&&
             PickMusicSession<object>(null,new object[0],isPlaying)==null,
             "A registered paused session keeps the widget even without a current Windows session");
+        const string youtube="Chrome._crx_youtube",spotify="SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify";
+        const string yandex=@"C:\Music\YandexMusic.exe",browserWithMusicTitle="Chrome._crx_spotify";
+        Func<string,bool> allPlaying=x=>true;
+        CheckStudio(IsDedicatedMusicApplication(spotify)&&IsDedicatedMusicApplication(yandex)&&
+            IsDedicatedMusicApplication("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App")&&
+            !IsDedicatedMusicApplication(youtube)&&!IsDedicatedMusicApplication(browserWithMusicTitle)&&
+            PickMusicSession(youtube,new[]{youtube,spotify},allPlaying,IsDedicatedMusicApplication)==spotify&&
+            PickMusicSession(youtube,new[]{yandex,youtube},allPlaying,IsDedicatedMusicApplication)==yandex&&
+            PickMusicSession(spotify,new[]{yandex,spotify,youtube},allPlaying,IsDedicatedMusicApplication)==spotify,
+            "Playing dedicated music beats the browser session, while Windows current breaks equal-priority ties");
+        CheckStudio(PickMusicSession(spotify,new[]{spotify,youtube},x=>x==youtube,IsDedicatedMusicApplication)==youtube&&
+            PickMusicSession(youtube,new[]{youtube,spotify},x=>false,IsDedicatedMusicApplication)==youtube&&
+            PickMusicSession(null,new[]{spotify},x=>false,IsDedicatedMusicApplication)==spotify,
+            "Paused music does not suppress active browser playback; paused-only fallback remains available");
+
         var pos=p.Layout["music"];var original=pos.Extra;
         try{
             pos.Extra=new Slot12Options();

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -299,7 +299,13 @@ public partial class Desk {
     void QueueMediaUpdate(GlobalSystemMediaTransportControlsSession source){
         Dispatcher.BeginInvoke(new Action(()=>{if(!readingTrack&&ReferenceEquals(source,session))UpdatePlayer();}));
     }
-    void PlaybackChanged(GlobalSystemMediaTransportControlsSession s,PlaybackInfoChangedEventArgs e){QueueMediaUpdate(s);}
+    void PlaybackChanged(GlobalSystemMediaTransportControlsSession s,PlaybackInfoChangedEventArgs e){
+        if(System.Threading.Interlocked.Exchange(ref mediaPlaybackBindQueued,1)!=0)return;
+        Dispatcher.BeginInvoke(new Action(()=>{
+            System.Threading.Interlocked.Exchange(ref mediaPlaybackBindQueued,0);
+            Bind();
+        }));
+    }
     void TimelineChanged(GlobalSystemMediaTransportControlsSession s,TimelinePropertiesChangedEventArgs e){QueueMediaUpdate(s);}
     static Visibility ShowIf(bool on){return on?Visibility.Visible:Visibility.Collapsed;}
     void UpdatePlayer(){

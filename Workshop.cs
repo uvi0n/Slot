@@ -40,9 +40,40 @@ public partial class Desk {
         Application.Current.SessionEnding+=(s,e)=>{foreach(var note in notes.Values)note.Flush();Save();};
     }
     void Card(string id,string name,string glyph){AddStudioCard(id,name);}
+    // Each translated card is searchable by its common names in either UI language.
+    static string LibrarySearchTerms(string id){
+        switch(WidgetKind(id)){
+            case "music":return "музыка музыкальный плеер трек песни spotify яндекс субтитры lyrics player audio";
+            case "media":return "медиа картинка фото фотография gif гиф видео image photo picture video";
+            case "clock":return "часы время часики clock time";
+            case "weather":return "погода прогноз температура осадки weather forecast";
+            case "calendar":return "календарь дата месяц праздники calendar date month";
+            case "pulse":return "пульс пк мониторинг процессор видеокарта температура cpu gpu ram vram цп цпу озу датчики usage hardware performance temperature";
+            case "battery":return "батарея батарейка заряд аккумулятор наушники мышь bluetooth battery charge";
+            case "network":return "сеть интернет пинг wifi wi-fi ethernet network ping connection";
+            case "markets":return "деньги курсы валюта обмен крипта биржа currency crypto rates";
+            case "launcher":return "ярлыки запуск программы приложения launcher shortcuts apps";
+            case "tasks":return "задачи список чеклист дела tasks checklist to-do";
+            case "s12-drawing":return "доска рисовалка рисование рисунок скетч паинт paint drawing sketch";
+            case "s12-desktop-panel":return "панель фон рамка стекло рабочий стол panel desktop glass";
+            default:
+                return IsNote(id)?"заметка блокнот записи note notepad memo":
+                    IsBuilderKind(id)?"конструктор блоки свой виджет widget builder":"";
+        }
+    }
+    static bool IsBuilderKind(string id){return WidgetKind(id)=="custom"||id.StartsWith("block-",StringComparison.Ordinal);}
+    static string NormalizeLibraryQuery(string value){return value.Replace('ё','е').Replace('Ё','Е');}
+    static bool LibraryQueryMatches(string title,string id,string[] normalizedTerms){
+        if(normalizedTerms.Length==0)return true;
+        var searchable=NormalizeLibraryQuery(title+" "+LibrarySearchTerms(id));
+        foreach(var term in normalizedTerms)
+            if(searchable.IndexOf(term,StringComparison.OrdinalIgnoreCase)<0)return false;
+        return true;
+    }
     void Filter(){
         if(search==null)return;
         string query=search.Text.Trim();
+        var terms=NormalizeLibraryQuery(query).Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
         int placed=0,matched=0,addedMatches=0;
         foreach(var e in covers){
             string id=e.Key;
@@ -53,7 +84,7 @@ public partial class Desk {
             bool kind=filter==FavoritesFilter&&liked||filter=="Все"||filter=="Системные"&&!extra||filter=="Мои"&&extra||filter==DesktopFilter&&active;
             // Retire gallery templates without deleting existing widget instances or their settings.
             if(RetiredLibraryWidget(id)&&filter!=DesktopFilter&&filter!=FavoritesFilter)kind=false;
-            bool visible=kind&&DisplayName(id).IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0;
+            bool visible=kind&&LibraryQueryMatches(DisplayName(id),id,terms);
             e.Value.Visibility=ShowIf(visible);if(visible){matched++;if(active)addedMatches++;}
         }
         ShowLibraryGroupHeaders(addedMatches,matched-addedMatches);
@@ -151,17 +182,31 @@ public partial class Desk {
         if(MonitorFromWindow(hwnd,0)==IntPtr.Zero||!GetWindowRect(hwnd,out rectangle)||rectangle.Right<=rectangle.Left||rectangle.Bottom<=rectangle.Top)return false;
         int cloaked;return GameDwmFlag(hwnd,14,out cloaked,4)!=0||cloaked==0;
     }
-    static IntPtr BottomOrdinaryApp(HashSet<IntPtr> widgetHandles){
-        // Pick the lowest visible normal app, not HWND_BOTTOM: inserting below Explorer's
-        // desktop window would hide widgets even in uncovered portions of the desktop.
-        // A click on empty desktop can move a shell window ahead of apps without minimizing them.
-        var last=IntPtr.Zero;var hwnd=GetTopWindow(IntPtr.Zero);
+    static IEnumerable<IntPtr> WindowsInDepth(){
+        var hwnd=GetTopWindow(IntPtr.Zero);
         for(int limit=0;limit<512&&hwnd!=IntPtr.Zero;limit++){
-            if(OrdinaryDepthWindow(hwnd,widgetHandles))last=hwnd;
+            yield return hwnd;
             var next=GetWindow(hwnd,2);if(next==hwnd)break;hwnd=next; // GW_HWNDNEXT
+        }
+    }
+    static IntPtr BottomWindowInDepth(IEnumerable<IntPtr> depth,Func<IntPtr,bool> ordinary,IntPtr shell,IntPtr alternateShell){
+        var last=IntPtr.Zero;
+        foreach(var hwnd in depth){
+            // A visible native app can remain non-minimized UNDER a raised Progman
+            // after Show Desktop. It is not a visible occluder in this mode.
+            if(hwnd==shell||hwnd==alternateShell)break;
+            if(ordinary(hwnd))last=hwnd;
         }
         return last;
     }
+    static IntPtr VisibleDesktopBoundary(IntPtr hwnd){
+        return IsDesktop(hwnd)&&IsWindowVisible(hwnd)&&!IsIconic(hwnd)?hwnd:IntPtr.Zero;
+    }
+    static IntPtr BottomOrdinaryApp(HashSet<IntPtr> widgetHandles,IntPtr shell=default(IntPtr),IntPtr alternateShell=default(IntPtr)){
+        // Without a raised desktop fence, keep widgets behind every ordinary app.
+        return BottomWindowInDepth(WindowsInDepth(),hwnd=>OrdinaryDepthWindow(hwnd,widgetHandles),shell,alternateShell);
+    }
+
     readonly DispatcherTimer desktopSettle=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(180)};
     readonly DispatcherTimer desktopDepthWatch=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(400)};
     void EnsureDesktopReorderHook(){
@@ -183,8 +228,14 @@ public partial class Desk {
         bool activeWidget=handles.Contains(foreground)||handles.Contains(owner);
         var root=foreground==IntPtr.Zero?IntPtr.Zero:GetAncestor(foreground,2); // GA_ROOT (the icon list can have focus)
         bool shellForeground=IsDesktop(foreground)||IsDesktop(root)||(DesktopWindowClass(foreground)=="#32768"&&IsDesktop(owner));
-        var behind=WidgetsSuppressed?IntPtr.Zero:BottomOrdinaryApp(handles);
-        bool desktopFocus=WidgetDesktopFocus(shellForeground,ShellDesktopTransition(foreground,root,owner),behind);
+        bool shellTransition=ShellDesktopTransition(foreground,root,owner);
+        // Respect Explorer's current depth only while resolving Show Desktop.
+        // On regular app focus the full window stack still protects app content.
+        bool raisedDepth=p.StayDesktop&&(shellForeground||shellTransition||desktopMode&&activeWidget);
+        var shellBoundary=raisedDepth?VisibleDesktopBoundary(GetShellWindow()):IntPtr.Zero;
+        var alternateBoundary=raisedDepth?VisibleDesktopBoundary(root):IntPtr.Zero;
+        var behind=WidgetsSuppressed?IntPtr.Zero:BottomOrdinaryApp(handles,shellBoundary,alternateBoundary);
+        bool desktopFocus=WidgetDesktopFocus(shellForeground,shellTransition,behind);
         desktopMode=WidgetDesktopMode(p.StayDesktop,desktopMode,desktopFocus,activeWidget)&&!WidgetsSuppressed;
         // On real Win+D Explorer raises Progman over the normal band. HWND_TOP alone
         // cannot reliably move a background process above it. Use temporary topmost only
@@ -293,6 +344,14 @@ public partial class Desk {
             !WidgetTopmost(false,true,false,DesktopOnlyWidgetLift(true,appHandle))&&
             !WidgetTopmost(true,false,false,true)&&!WidgetTopmost(true,true,true,true),
             "Win+D temporarily lifts visible widgets only on the unoccupied desktop");
+        var raisedShell=new IntPtr(124);var lingeringApp=new IntPtr(125);var workerDesktop=new IntPtr(126);
+        Func<IntPtr,bool> ordinary=hwnd=>hwnd==appHandle||hwnd==lingeringApp;
+        CheckStudio(BottomWindowInDepth(new[]{raisedShell,lingeringApp},ordinary,raisedShell,IntPtr.Zero)==IntPtr.Zero&&
+            BottomWindowInDepth(new[]{appHandle,raisedShell,lingeringApp},ordinary,raisedShell,IntPtr.Zero)==appHandle&&
+            BottomWindowInDepth(new[]{workerDesktop,appHandle,raisedShell},ordinary,raisedShell,workerDesktop)==IntPtr.Zero&&
+            BottomWindowInDepth(new[]{appHandle,raisedShell,lingeringApp},ordinary,IntPtr.Zero,IntPtr.Zero)==lingeringApp,
+            "Win+D ignores an app left behind raised Explorer without lifting over an app still in front");
+
         var menu=((Border)tiles["clock"].Content).ContextMenu;
         var command=menu.Items.OfType<MenuItem>().Single(i=>i.Name=="WidgetAlwaysOnTop");
         CheckStudio(command.IsCheckable,"Desktop widget has a checkable topmost command");

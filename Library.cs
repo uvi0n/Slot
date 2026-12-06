@@ -111,6 +111,52 @@ public partial class Desk {
             notes[id].Fit(Math.Max(0,shell.ActualHeight-shell.Padding.Top-shell.Padding.Bottom-shell.BorderThickness.Top-shell.BorderThickness.Bottom)/ContentZoom(content));
     }
     TextBlock Metric(StackPanel stack,double size){var t=Label("",size,white);stack.Children.Add(t);return t;}
+    void AddWidgetPositionMenu(ContextMenu menu,string id,Window window,Placement pos){
+        var pin=new MenuItem{Name="DesktopWidgetPositionLock",IsCheckable=true};
+        Action paint=()=>{
+            pin.IsChecked=pos.Locked;
+            pin.Header=pos.Locked?L("Разблокировать положение","Unlock position"):L("Закрепить положение","Lock position");
+        };
+        menu.Items.Add(pin);menu.Opened+=delegate{paint();};
+        pin.Click+=delegate{
+            // The model is authoritative: clicks and assistive activation both toggle it.
+            pos.Locked=!pos.Locked;
+            if(pos.Locked)ForgetDesktopWidgetDraft(id);
+            if(id=="music")RefreshMusicResizeGrips(pos);
+            RefreshWidgetPointerSurface(id,window,pos);
+            paint();Save();
+            if(refreshPlacementPage!=null)refreshPlacementPage();
+        };
+        paint();
+    }
+    void CheckWidgetPositionMenu(){
+        var fixture=new Window{AllowsTransparency=true,WindowStyle=WindowStyle.None};
+        var menu=new ContextMenu();
+        var pos=new Placement{X=72.5,Y=-36.25,Visible=true};
+        var before=new Point(pos.X,pos.Y);
+        AddWidgetPositionMenu(menu,"position-lock-fixture",fixture,pos);
+        RefreshWidgetPointerSurface("position-lock-fixture",fixture,pos);
+        var pin=(MenuItem)menu.Items[0];
+        string lockLabel=englishUi?"Lock position":"Закрепить положение";
+        string unlockLabel=englishUi?"Unlock position":"Разблокировать положение";
+        menu.RaiseEvent(new RoutedEventArgs(ContextMenu.OpenedEvent,menu));
+        CheckStudio(pin.Name=="DesktopWidgetPositionLock"&&pin.IsEnabled&&pin.IsCheckable&&!pin.IsChecked&&
+            Equals(pin.Header,lockLabel)&&((SolidColorBrush)fixture.Background).Color.A==1,
+            "The widget menu exposes the localized, unchecked Lock position action");
+        pin.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,pin));
+        menu.RaiseEvent(new RoutedEventArgs(ContextMenu.OpenedEvent,menu));
+        CheckStudio(pos.Locked&&pin.IsEnabled&&pin.IsChecked&&Equals(pin.Header,unlockLabel)&&
+            ((SolidColorBrush)fixture.Background).Color.A==0&&json.Deserialize<Placement>(json.Serialize(pos.Draft())).Locked,
+            "A locked widget keeps its unlock action available and transparent regions stay click-through");
+        pin.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,pin));
+        CheckStudio(!pos.Locked&&!pin.IsChecked&&Equals(pin.Header,lockLabel)&&new Point(pos.X,pos.Y)==before&&
+            ((SolidColorBrush)fixture.Background).Color.A==1,
+            "Unlock reverses the action without moving the widget and restores the drag hit area");
+        pos.Locked=true; // The desktop map can change this independently.
+        menu.RaiseEvent(new RoutedEventArgs(ContextMenu.OpenedEvent,menu));
+        CheckStudio(pin.IsChecked&&Equals(pin.Header,unlockLabel),"Reopening the menu reflects a lock changed elsewhere");
+        fixture.Close();
+    }
     void CreateTile(string id,Placement pos) {
         AdoptLibrarySurface(p,id,pos);
         var w=new Window {Title=DisplayName(id),Language=Language,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,ShowActivated=false,SizeToContent=SizeToContent.WidthAndHeight,AllowsTransparency=true,Background=Brushes.Transparent};
@@ -157,8 +203,7 @@ public partial class Desk {
         var customize=new MenuItem{Name="DesktopWidgetSettings",Header=L("Настроить","Customize")};
         customize.Click+=(sender,args)=>EditWidget(id);menu.Items.Add(customize);
         if(kind=="pulse")AddPulseQuickSizeMenu(menu,pos,()=>{ApplyWidgetTheme(id,w);Save();});
-        var pin=new MenuItem {Header=L("Закрепить положение","Lock position")};menu.Items.Add(pin);
-        menu.Opened+=delegate{pin.IsEnabled=!pos.Locked;};pin.Click+=delegate {pos.Locked=true;if(id=="music")RefreshMusicResizeGrips(pos);RefreshWidgetPointerSurface(id,w,pos);Save();};
+        AddWidgetPositionMenu(menu,id,w,pos);
         var over=new MenuItem{Name="WidgetAlwaysOnTop",Header=L("Поверх всех окон","Always on top"),IsCheckable=true,IsChecked=pos.AlwaysOnTop};
         menu.Items.Add(over);menu.Opened+=(sender,args)=>over.IsChecked=pos.AlwaysOnTop;
         over.Click+=(sender,args)=>{pos.AlwaysOnTop=over.IsChecked;SyncDesktop();Save();};

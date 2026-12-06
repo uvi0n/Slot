@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -150,11 +150,29 @@ public partial class Desk {
             if(mode==FavoritesFilter)b.Name="LibraryLikedFilter";
             if(mode=="Все")b.Background=StudioSelected;filters.Children.Add(b);libraryFilters[current]=b;
         }
-        search=new TextBox{MinWidth=95,MinHeight=36,VerticalContentAlignment=VerticalAlignment.Center,ToolTip=L("Поиск виджетов","Search widgets")};
+        search=new TextBox{Name="LibraryWidgetSearch",MinWidth=95,MinHeight=36,MaxLength=160,VerticalContentAlignment=VerticalAlignment.Center,ToolTip=L("Поиск виджетов (Ctrl+F), очистить (Esc)","Search widgets (Ctrl+F), clear (Esc)")};
         System.Windows.Automation.AutomationProperties.SetName(search,L("Поиск виджетов","Search widgets"));
         var searchShell=new Grid();var placeholder=Label(L("Поиск виджетов…","Search widgets…"),14,StudioMuted);placeholder.Margin=new Thickness(13,0,5,0);placeholder.VerticalAlignment=VerticalAlignment.Center;placeholder.IsHitTestVisible=false;
         searchShell.Children.Add(search);searchShell.Children.Add(placeholder);line.Children.Add(searchShell);
-        search.TextChanged+=(s,e)=>{placeholder.Visibility=search.Text.Length==0?Visibility.Visible:Visibility.Collapsed;Filter();};
+        var clearSearch=StudioButton("×",()=>{search.Clear();search.Focus();});clearSearch.Name="LibrarySearchClear";
+        clearSearch.ToolTip=L("Очистить поиск (Esc)","Clear search (Esc)");
+        System.Windows.Automation.AutomationProperties.SetName(clearSearch,L("Очистить поиск","Clear search"));
+        clearSearch.Width=30;clearSearch.MinHeight=25;clearSearch.Padding=new Thickness(0);
+        clearSearch.Margin=new Thickness(0,0,4,0);clearSearch.HorizontalAlignment=HorizontalAlignment.Right;
+        clearSearch.VerticalAlignment=VerticalAlignment.Center;clearSearch.Visibility=Visibility.Collapsed;
+        searchShell.Children.Add(clearSearch);
+        var searchPadding=search.Padding;
+        search.TextChanged+=(s,e)=>{
+            var present=search.Text.Length>0;
+            placeholder.Visibility=ShowIf(!present);clearSearch.Visibility=ShowIf(present);
+            search.Padding=present?new Thickness(searchPadding.Left,searchPadding.Top,Math.Max(searchPadding.Right,37),searchPadding.Bottom):searchPadding;
+            Filter();
+        };
+        PreviewKeyDown+=(s,e)=>{
+            if(editor!=null||!ReferenceEquals(studioContent.Content,view))return;
+            if(e.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control){search.Focus();search.SelectAll();e.Handled=true;}
+            else if(e.Key==Key.Escape&&search.IsKeyboardFocusWithin&&search.Text.Length>0){search.Clear();e.Handled=true;}
+        };
         view.Children.Add(BuildLibraryNotice());
         var grouped=new StackPanel();
         libraryAddedHeader=StudioTitle(L("Добавленные","Added"),18);libraryAddedHeader.Name="LibraryAddedHeading";
