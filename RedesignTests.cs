@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Reflection;
 using System.IO;
 using System.Linq;
@@ -149,6 +149,13 @@ public partial class Desk {
             CheckStudio(StudioTestChildren(settings).OfType<Button>().Any(b=>Equals(b.Content,"Restart Slot")&&b.Visibility==Visibility.Visible),"Explicit restart action available after saving");
             d.CheckCanvasTextFreePlacement();
             log.Add("PASS canvas text reaches every edge, preserves legacy positions and saves independent placements");
+            var pulseGuide=new StackPanel();d.AddPulseOptions(pulseGuide,new Placement(),()=>{});
+            d.CheckCompanionSetupGuide(pulseGuide,"PulseSetupGuide","Log Sensors");
+            var batteryGuide=new StackPanel();var guideDraft=new Placement();
+            d.AddBatteryOptions(batteryGuide,guideDraft,()=>{});
+            d.CheckCompanionSetupGuide(batteryGuide,"BatterySetupGuide","BatteryHub-Setup");
+            CheckStudio(!guideDraft.Battery.UseCompanion,"English guide does not change companion opt-in");
+            log.Add("PASS English setup guide buttons and details");
             log.Add("PASS English library, search, widget inspector, lyrics, layouts, builder, note tools, welcome, and language persistence.");
         }catch(Exception e){log.Add(e.ToString());Environment.ExitCode=1;}
         File.WriteAllLines(path,log);
@@ -225,7 +232,7 @@ public partial class Desk {
             var preset=Path.Combine(fakeNotes,"welcome-profile.json");
             CheckStudio(ReadProfile(preset).StudioWelcomePending,"Clean install opens onboarding");
             Directory.CreateDirectory(fakeNotes);CheckFirstRunDefaults(preset);
-            CheckUpdateTransfer().GetAwaiter().GetResult();CheckLyricsTrafficCaps();d.CheckFullscreenSettings();d.CheckDesktopWidgetZOrder();d.CheckLibrarySurfaceDefaults();d.CheckCalendarTodayMarker();d.CheckDuplicateWidgets();d.CheckSlotChangeHistory();d.CheckCalendarAgenda();d.CheckNetworkHealthWidget();d.CheckSlot12Registry();d.CheckSlot12Daily();d.CheckSlot12Media();d.CheckSlot12System();d.CheckSlot12LiveData();d.CheckSlot12WallpaperCatalog();d.CheckSlot12LiveWallpaper();
+            CheckUpdateTransfer().GetAwaiter().GetResult();CheckLyricsTrafficCaps();d.CheckFullscreenSettings();d.CheckDesktopWidgetZOrder();d.CheckLiveDesktopDrag();CheckProfileRecovery(Path.Combine(fakeNotes,"recovery-profile.json"));d.CheckLibrarySurfaceDefaults();d.CheckCalendarTodayMarker();d.CheckDuplicateWidgets();d.CheckSlotChangeHistory();d.CheckCalendarAgenda();d.CheckNetworkHealthWidget();d.CheckSlot12Registry();d.CheckSlot12Daily();d.CheckSlot12Media();d.CheckSlot12System();d.CheckSlot12LiveData();d.CheckSlot12WallpaperCatalog();d.CheckSlot12LiveWallpaper();
             Directory.CreateDirectory(fakeNotes);File.WriteAllText(preset+".bak","{}");
             CheckStudio(!ReadProfile(preset).StudioWelcomePending,"Upgrade or recovered profile skips onboarding");
             File.WriteAllText(preset,json.Serialize(new Profile{StudioWelcomePending=true}));
@@ -754,6 +761,24 @@ public partial class Desk {
             log.Add("PASS builder, undo/redo, layout serialization");
             d.CheckBuilderBlockLibrary();
             d.CheckPulseWidget();d.CheckLauncherWidget();d.CheckTodayTasksWidget();d.CheckBatteryWidget();
+            log.Add("PASS Russian setup guide buttons and details");
+            log.Add("PASS Pulse bulk colors, adjustable gauge length and automatic value alignment");
+            log.Add("PASS Pulse quick fit menu, text-only compact frame and manual size restore");
+            if(Environment.GetEnvironmentVariable("SLOT_PULSE_LIVE_TEST")=="1"){
+                var actual=ReadPulseLocalLog();
+                CheckStudio(actual.Item1.HasValue&&actual.Item2.HasValue,"Current PC provides both real temperature readings");
+                log.Add("LIVE CPU="+actual.Item1.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)+
+                    " C; BOARD="+actual.Item2.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)+" C");
+            }
+            if(Environment.GetEnvironmentVariable("SLOT_PULSE_WALLPAPER_COMPAT_TEST")=="1"){
+                var actualProfile=ReadProfile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskLayers","profile.json"));
+                var active=BakedPanelLease().Load();
+                var members=WallpaperPanelMembers(active);
+                CheckStudio(members.Count==3&&members.All(member=>actualProfile.Layout.ContainsKey(member.Key)&&
+                    BakedPanelStampMatches(actualProfile.Layout[member.Key],member.Value)),
+                    "Existing embedded desktop panels survive the Pulse schema upgrade");
+                log.Add("LIVE WALLPAPER PANELS="+members.Count);
+            }
             log.Add("PASS system metrics, PC Pulse percentage gauges and missing states, launcher target safety, checklist and battery widget");
             var pulseCard=StudioCard(d.PulseWidgetPreview(new Placement(),new double?[]{64,42,38,61}),14);
             var pulseExtended=new Placement{Pulse=new PulseOptions{ShowCpuTemperature=true,ShowBoardTemperature=true,ShowVram=true,ShowSystemDisk=true,ShowUptime=true}};

@@ -38,6 +38,9 @@ public class Profile {
     public bool PauseOnFullscreen=true;
     public bool StudioMotion=true, StudioNeutralLayout=false, StudioWelcomePending=false;
     public string StudioSelectedWallpaper="";
+    public bool AutoBakeWallpaperPanels;
+    public bool DesktopSnapGrid=true,DesktopSnapEdges=true;
+    public List<string> BakedWallpaperExports=new List<string>();
     public Dictionary<string,string> LayoutPresetBackdrops=new Dictionary<string,string>();public Dictionary<string,string> LayoutPresetEnginePaths=new Dictionary<string,string>();
     [ScriptIgnore] public bool FreshInstall; // A missing file, not just a missing field.
     public Dictionary<string,Dictionary<string,StudioCoordinate>> LayoutPresets = new Dictionary<string,Dictionary<string,StudioCoordinate>>(); public Dictionary<string,StudioBlock[]> StudioBlocks = new Dictionary<string,StudioBlock[]>();
@@ -78,21 +81,51 @@ public partial class Desk : Window {
         var b = new Button { Template=buttonSkin, Content=name, Padding=new Thickness(10,4,10,4), Margin=new Thickness(0,2,5,2), Background=ColorBrush("#263145"), Foreground=Brushes.White, BorderThickness=new Thickness(0), Cursor=Cursors.Hand };
         b.Click += delegate { action(); }; return b;
     }
-    static Profile Read() {
+    bool preserveProfileBackup;
+    Profile Read() {
         if(IsDesignSelfTest)return new Profile{AutoUpdate=false,UiLanguage=englishSelfTest?"en":"ru"};
-        return ReadProfile(file);
+        return ReadProfile(file,out preserveProfileBackup);
     }
-    static Profile ReadProfile(string profilePath){
+    static Profile ReadProfile(string profilePath){bool backup;return ReadProfile(profilePath,out backup);}
+    static Profile ReadProfile(string profilePath,out bool usedBackup){
         bool hasProfile=File.Exists(profilePath)||File.Exists(profilePath+".bak");
-        foreach(string path in new[]{profilePath,profilePath+".bak"})try{var loaded=json.Deserialize<Profile>(File.ReadAllText(path));if(loaded!=null)return loaded;}catch(IOException){}catch(ArgumentException){}catch(InvalidOperationException){}
+        usedBackup=false;
+        foreach(string path in new[]{profilePath,profilePath+".bak"})try{
+            var loaded=json.Deserialize<Profile>(File.ReadAllText(path));
+            if(loaded!=null&&loaded.Layout!=null&&loaded.Layout.Values.All(x=>x!=null)){
+                usedBackup=path!=profilePath;return loaded;
+            }
+        }catch(IOException){}catch(ArgumentException){}catch(InvalidOperationException){}catch(UnauthorizedAccessException){}
         return new Profile{StudioWelcomePending=!hasProfile,FreshInstall=!hasProfile,DefaultWidgetMaterial=hasProfile?null:"Стекло"};
+    }
+    static void WriteProfileFile(string path,Profile profile,bool preserveBackup){
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
+        var staging=path+".tmp";
+        File.WriteAllText(staging,json.Serialize(profile));
+        if(File.Exists(path))File.Replace(staging,path,preserveBackup?path+".damaged":path+".bak");
+        else File.Move(staging,path);
     }
     bool SaveProfile() {
         if(IsDesignSelfTest){RecordSlotHistory();return false;}
-
-        try { Directory.CreateDirectory(folder); File.WriteAllText(file+".tmp",json.Serialize(p)); if(File.Exists(file)) File.Replace(file+".tmp",file,file+".bak"); else File.Move(file+".tmp",file); RecordSlotHistory(); return true; }
+        try { WriteProfileFile(file,p,preserveProfileBackup);preserveProfileBackup=false;RecordSlotHistory();return true; }
         catch(IOException) { return false; }
         catch(UnauthorizedAccessException) { return false; }
+    }
+    static void CheckProfileRecovery(string path){
+        var profile=new Profile{DesktopSnapGrid=false};profile.Layout["weather"]=new Placement{X=-780.5,Y=115,Width=310,Height=118,Visible=true};
+        profile.Layout["music"]=new Placement{X=40,Y=120,Visible=false};
+        WriteProfileFile(path,profile,false);WriteProfileFile(path,profile,false);
+        bool usedBackup;var normal=ReadProfile(path,out usedBackup);
+        CheckStudio(!usedBackup&&normal.Layout["weather"].X==-780.5&&normal.Layout["weather"].Width==310&&
+            !normal.Layout["music"].Visible&&!normal.DesktopSnapGrid&&normal.DesktopSnapEdges,
+            "Restart preserves widget home, size, visibility and snap preferences");
+        File.WriteAllText(path,"{\"Layout\":null}");
+        var backup=ReadProfile(path,out usedBackup);
+        CheckStudio(usedBackup&&backup.Layout["weather"].Visible,"Invalid primary layout falls back to the last good profile");
+        var safe=File.ReadAllText(path+".bak");backup.Layout["weather"].Y=116;
+        WriteProfileFile(path,backup,usedBackup);
+        CheckStudio(File.ReadAllText(path+".bak")==safe&&ReadProfile(path).Layout["weather"].Y==116,
+            "The first save after recovery preserves the last good backup instead of replacing it with bad data");
     }
     void Save(){SaveProfile();}
     static Placement InitialPlacement(Profile settings,string id,int index,bool preview){

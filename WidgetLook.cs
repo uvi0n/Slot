@@ -86,8 +86,15 @@ public partial class Desk {
         if(id=="clock")items.AddRange(new[]{new[]{"time",L("Цифры часов","Clock digits")},new[]{"weekday",L("День недели","Day of the week")},new[]{"date",L("Дата","Date")}});
         if(id=="weather")items.AddRange(new[]{new[]{"weather-icon",L("Значок погоды","Weather icon")},new[]{"city",L("Город","City")},new[]{"temperature",L("Температура","Temperature")},new[]{"updated",L("Время обновления","Last updated")},new[]{"zone",L("Часовой пояс","Time zone")}});
         if(id=="pulse"){
+            items.AddRange(new[]{new[]{"pulse-labels",L("Все названия","All labels")},new[]{"pulse-values",L("Все значения","All values")},
+                new[]{"pulse-gauges",L("Все полоски и графики","All bars and graphs")}});
             items.Add(new[]{"heading",L("Заголовок","Heading")});
-            for(int i=0;i<PulseMetricCount;i++)items.Add(new[]{PulseMetrics[i],PulseMetricLabel(i)});
+            for(int i=0;i<PulseMetricCount;i++){
+                string key=PulseMetrics[i], label=PulseMetricLabel(i);
+                items.Add(new[]{key,label+L(" · значение"," · value")});
+                items.Add(new[]{key+"-label",label+L(" · подпись"," · label")});
+                if(i!=8)items.Add(new[]{key+"-graph",label+L(" · график"," · graph")});
+            }
         }
         if(id=="launcher")items.AddRange(new[]{new[]{"heading",L("Заголовок","Heading")},new[]{"launcher-label",L("Подпись ярлыка","Shortcut label")},new[]{"launcher-icon",L("Значок ярлыка","Shortcut icon")}});
         if(id=="tasks")items.AddRange(new[]{new[]{"heading",L("Заголовок","Heading")},new[]{"tasks-text",L("Активные задачи","Active tasks")},new[]{"tasks-completed",L("Завершённые задачи","Completed tasks")},new[]{"tasks-progress",L("Прогресс","Progress")}});
@@ -215,6 +222,19 @@ public partial class Desk {
                     sample.Background=id=="calendar"?CalendarRoleSwatch(draft,key):WidgetBrush(draft,key,fallback);
                 });
             }
+        }
+        if(id=="pulse"){
+            var choices=new WrapPanel{Name="PulseColorRoleQuickChoices",Margin=new Thickness(0,4,0,1)};
+            body.Children.Add(choices);
+            foreach(string roleKey in new[]{"unified-ink","pulse-labels","pulse-values","pulse-gauges"}){
+                string key=roleKey;int index=Array.FindIndex(descriptors,item=>item[0]==key);
+                string title=key=="unified-ink"?L("Всё одним цветом","One color for all"):descriptors[index][1];
+                var button=StudioButton(title,()=>role.SelectedIndex=index);
+                button.Padding=new Thickness(8,5,8,5);button.Tag=key;choices.Children.Add(button);
+                quickRoleColors.Add(()=>button.Background=role.SelectedIndex==index?StudioSelected:StudioPanel);
+            }
+            body.Children.Add(GuideText(L("Общий цвет перекрывает цвета групп. Цвет группы перекрывает отдельные цвета; очисти поле цвета, чтобы их вернуть.",
+                "One color overrides the groups. A group overrides individual colors; clear the color field to restore them."),11,StudioMuted));
         }
         body.Children.Add(role);
         if(id=="calendar"){

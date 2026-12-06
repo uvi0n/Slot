@@ -1022,6 +1022,11 @@ public partial class Desk {
                 RestoreDesktopWidget(widgetHwnd);
                 if(IsIconic(widgetHwnd)||!IsWindowVisible(widgetHwnd)||GetForegroundWindow()!=previousForeground)
                     throw new InvalidOperationException("Desktop restore must show the widget without taking focus.");
+                ShowWindow(widgetHwnd,0); // shell-side hide, independent of WPF Visibility
+                if(IsWindowVisible(widgetHwnd))throw new InvalidOperationException("Win+D fixture did not hide.");
+                RestoreDesktopWidget(widgetHwnd);
+                if(IsIconic(widgetHwnd)||!IsWindowVisible(widgetHwnd)||GetForegroundWindow()!=previousForeground)
+                    throw new InvalidOperationException("A shell-hidden widget must recover without taking focus.");
                 if(!PlaceWidgetBelow(widgetHwnd,appHwnd))throw new InvalidOperationException("Could not stage the raised desktop fixture.");
                 original.Topmost=WidgetTopmost(false,true,false,DesktopOnlyWidgetLift(true,IntPtr.Zero));
                 if(!IsAboveDesktopSurface(widgetHwnd,appHwnd)||(GetWindowLong(widgetHwnd,-20)&WidgetExTopmost)==0||GetForegroundWindow()!=previousForeground)

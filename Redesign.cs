@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -25,6 +25,38 @@ public partial class Desk {
     static Button StudioButton(string title,Action click,bool primary=false){
         var b=ActionButton(title,click);b.Background=primary?StudioMint:StudioPanel;b.Foreground=primary?StudioOnAccent:StudioText;b.MinHeight=34;b.Padding=new Thickness(13,6,13,6);
         if(primary)b.FontWeight=FontWeights.SemiBold;return b;
+    }
+    void AddCompanionSetupGuide(StackPanel host,Panel actions,string id,string title,string[][] steps){
+        var content=new StackPanel();
+        content.Children.Add(GuideText(title,14,StudioText));
+        for(int i=0;i<steps.Length;i++){
+            var heading=GuideText((i+1).ToString(CultureInfo.InvariantCulture)+". "+steps[i][0],12,StudioText);
+            heading.FontWeight=FontWeights.SemiBold;heading.Margin=new Thickness(0,9,0,2);
+            content.Children.Add(heading);
+            content.Children.Add(GuideText(steps[i][1],11,StudioMuted));
+        }
+        var card=StudioCard(content,12);
+        card.Name=id+"Panel";card.Margin=new Thickness(0,7,0,3);card.Visibility=Visibility.Collapsed;
+        Button button=null;
+        button=StudioButton(L("Гайд по установке","Setup guide"),()=>{
+            bool opening=card.Visibility!=Visibility.Visible;
+            card.Visibility=ShowIf(opening);
+            button.Content=opening?L("Свернуть гайд","Hide guide"):L("Гайд по установке","Setup guide");
+        });
+        button.Name=id+"Button";button.ToolTip=L("Показать пошаговую настройку без установки","Show setup steps without installing anything");
+        actions.Children.Add(button);host.Children.Add(card);
+    }
+    void CheckCompanionSetupGuide(StackPanel options,string id,string mustContain){
+        var nodes=StudioTestChildren(options).ToArray();
+        var button=nodes.OfType<Button>().Single(x=>x.Name==id+"Button");
+        var card=nodes.OfType<Border>().Single(x=>x.Name==id+"Panel");
+        CheckStudio(card.Visibility==Visibility.Collapsed&&Equals(button.Content,L("Гайд по установке","Setup guide")),
+            "Companion guide starts closed with a localized button");
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        CheckStudio(card.Visibility==Visibility.Visible&&StudioTestChildren(card).OfType<TextBlock>().Any(x=>x.Text.Contains(mustContain)),
+            "Companion setup details open inline");
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        CheckStudio(card.Visibility==Visibility.Collapsed,"Companion guide closes without applying settings");
     }
     void AnimateStudio(FrameworkElement element,double offset){
         if(fullscreenPaused||!p.StudioMotion||!SystemParameters.ClientAreaAnimation)return;
@@ -471,6 +503,10 @@ public partial class Desk {
                 var pos=p.Layout[id];var tile=tiles[id];
                 Point point;if(layoutDraft.TryGetValue(id,out point)){pos.X=point.X;pos.Y=point.Y;tile.Left=pos.X;tile.Top=pos.Y;}
                 Size size;if(layoutSizeDraft.TryGetValue(id,out size)){
+                    if(WidgetKind(id)=="pulse"&&PulseUsesAnyFit(pos)){
+                        MakePulseSizeManual(pos);
+                        var shell=tile.Content as Border;if(shell!=null)shell.Padding=new Thickness(20,12,20,14);
+                    }
                     tile.SizeToContent=SizeToContent.Manual;pos.Width=tile.Width=Math.Max(tile.MinWidth,size.Width);
                     pos.Height=tile.Height=Math.Max(tile.MinHeight,size.Height);
                 }
@@ -706,9 +742,9 @@ public partial class Desk {
         var edges=Option(toggles,L("К краям","Edge snap"),layoutSnapEdges);edges.Name="DesktopEdgeMagnet";edges.Margin=new Thickness(0,2,8,2);
         edges.ToolTip=L("Привязывает к краям виджетов и мониторов; линии показывают точное совпадение",
             "Snap to widget and monitor edges; guide lines show exact alignment");
-        edges.Checked+=(s,e)=>layoutSnapEdges=true;edges.Unchecked+=(s,e)=>{layoutSnapEdges=false;showGuides(null);};
+        edges.Checked+=(s,e)=>{layoutSnapEdges=p.DesktopSnapEdges=true;Save();};edges.Unchecked+=(s,e)=>{layoutSnapEdges=p.DesktopSnapEdges=false;Save();showGuides(null);};
         visibleGrid.Checked+=(s,e)=>{layoutShowGrid=true;paintGrid();};visibleGrid.Unchecked+=(s,e)=>{layoutShowGrid=false;paintGrid();};
-        snap.Checked+=(s,e)=>layoutSnapGrid=true;snap.Unchecked+=(s,e)=>layoutSnapGrid=false;
+        snap.Checked+=(s,e)=>{layoutSnapGrid=p.DesktopSnapGrid=true;Save();};snap.Unchecked+=(s,e)=>{layoutSnapGrid=p.DesktopSnapGrid=false;Save();};
         var steps=new[]{8,16,24,32,64};
         var stepChoice=new ComboBox{Name="DesktopGridStep",ItemsSource=steps,SelectedItem=layoutGridStep,Width=76,MinHeight=27,Margin=new Thickness(0,4,7,3),ToolTip=L("Шаг сетки","Grid spacing")};
         System.Windows.Automation.AutomationProperties.SetName(stepChoice,L("Шаг сетки в пикселях","Grid spacing in pixels"));

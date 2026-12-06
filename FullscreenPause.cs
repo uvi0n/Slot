@@ -77,7 +77,7 @@ public partial class Desk {
     }
     void StartFullscreenWatch(){
         if(IsDesignSelfTest||IsDesignPreview)return;
-        fullscreenPoll.Tick+=(sender,args)=>CheckFullscreenState(false);
+        fullscreenPoll.Tick+=(sender,args)=>{CheckFullscreenState(false);CheckVisibleWidgetHealth();};
         fullscreenPoll.Start();CheckFullscreenState(true);
     }
     void CheckFullscreenState(bool immediate){
@@ -114,11 +114,35 @@ public partial class Desk {
     void StopFullscreenWatch(){
         fullscreenPoll.Stop();activeBackgroundWork.Cancel();activeBackgroundWork.Dispose();
     }
+    static bool ShouldShowDesktopWidget(bool enabled,bool suppressed,bool idleHidden,bool wallpaperPanel){
+        return enabled&&!suppressed&&!idleHidden&&!wallpaperPanel;
+    }
+    bool WantsDesktopWidget(string id,Placement pos){
+        return ShouldShowDesktopWidget(pos.Visible,WidgetsSuppressed,TileHiddenByMusicIdle(id,pos),BakedPanelCurrent(id));
+    }
+    void CheckVisibleWidgetHealth(){
+        if(quitting||IsDesignSelfTest||WidgetsSuppressed||!p.StayDesktop)return;
+        bool restored=false;
+        foreach(var entry in tiles){
+            Placement pos;
+            if(!p.Layout.TryGetValue(entry.Key,out pos)||!WantsDesktopWidget(entry.Key,pos))continue;
+            var w=entry.Value;
+            if(!w.IsVisible){w.Show();restored=true;continue;}
+            if(!desktopMode)continue;
+            var hwnd=new System.Windows.Interop.WindowInteropHelper(w).Handle;
+            if(hwnd!=IntPtr.Zero&&(!IsWindowVisible(hwnd)||IsIconic(hwnd))){
+                // Recheck the real foreground before undoing a native minimize.
+                if(ForegroundBlocksSlot())return;
+                RestoreDesktopWidget(hwnd);restored=true;
+            }
+        }
+        if(restored)SyncDesktop();
+    }
     void UpdateSuppressedWindows(){
         if(IsDesignSelfTest)return;
         RefreshMusicInactivity(false);
         foreach(var entry in tiles){
-            if(!WidgetsSuppressed&&p.Layout[entry.Key].Visible&&!TileHiddenByMusicIdle(entry.Key,p.Layout[entry.Key])){if(!entry.Value.IsVisible)entry.Value.Show();}
+            if(WantsDesktopWidget(entry.Key,p.Layout[entry.Key])){if(!entry.Value.IsVisible)entry.Value.Show();}
             else if(entry.Value.IsVisible){
                 if(IsNote(entry.Key))notes[entry.Key].Flush();
                 entry.Value.Hide();
@@ -140,8 +164,13 @@ public partial class Desk {
             revision++;readingTrack=false;
         }else{
             activeBackgroundWork.Dispose();activeBackgroundWork=new CancellationTokenSource();
+            if(!IsDesignSelfTest){
+                // A monitor can disappear while the game owns focus. Reproject from saved homes before showing the windows.
+                if(System.Windows.Input.Mouse.Captured==null)RefreshDisplayWidgetPositions(false);else ScheduleDisplayLayoutRefresh();
+            }
         }
         UpdateSuppressedWindows();
+        if(!IsDesignSelfTest)SyncDesktop();
         var changed=FullscreenActivityChanged;if(changed!=null)changed();
         if(paused)CancelMarketChart();
         if(!IsDesignSelfTest)tray.Text=paused?L("Slot · пауза в полноэкранном режиме","Slot · paused in full screen"):BrandName;
@@ -174,6 +203,9 @@ public partial class Desk {
             !ConfirmedFullscreenDeparture(target,target,true,false,true,"Notepad")&&
             !ConfirmedFullscreenDeparture(target,target,false,false,false,"Notepad"),
             "A confirmed desktop/app focus change can resume immediately without flashing through transient switch surfaces");
+        CheckStudio(ShouldShowDesktopWidget(true,false,false,false)&&!ShouldShowDesktopWidget(false,false,false,false)&&
+            !ShouldShowDesktopWidget(true,true,false,false)&&!ShouldShowDesktopWidget(true,false,true,false)&&
+            !ShouldShowDesktopWidget(true,false,false,true),"Desktop recovery does not unhide excluded widgets or duplicate wallpaper panels");
         var old=p.Layout["music"].Visible;
         CheckStudio(new Profile().PauseOnFullscreen&&!json.Deserialize<Profile>("{\"PauseOnFullscreen\":false}").PauseOnFullscreen,
             "Fullscreen pausing defaults on but respects explicit opt-out");

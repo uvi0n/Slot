@@ -335,6 +335,12 @@ public partial class Desk {
         download.Name="BatteryHubOfficialGitHub";download.Tag=github;download.ToolTip=L("Открыть страницу выпусков и установщиков","Open the release and installer page");access.Children.Add(download);
         var releases=StudioButton(L("Свежие выпуски автора","Maintainer’s newer releases"),()=>OpenDeskLink(upstream));
         releases.Name="BatteryHubMaintainerReleases";releases.Tag=upstream;access.Children.Add(releases);box.Children.Add(access);
+        AddCompanionSetupGuide(box,access,"BatterySetupGuide","BatteryHub / Wireless Battery",new[]{
+            new[]{L("Скачай установщик для Windows","Download the Windows installer"),L("На странице релизов автора скачай BatteryHub-Setup-…exe, например BatteryHub-Setup-1.1.2.exe. Для автоматического поиска в Slot выбирай установщик, а не portable ZIP.","On the maintainer's releases page, download the BatteryHub-Setup installer for Windows, for example BatteryHub-Setup-1.1.2.exe. Use the installer rather than the portable ZIP so Slot can find it automatically.")},
+            new[]{L("Установи и подключи устройство","Install and connect your device"),L("Запусти установщик и оставь стандартную папку. Подключи наушники, мышь или другое устройство через Bluetooth либо его USB-приёмник, включи его и открой BatteryHub из меню «Пуск». Проверь, что устройство и процент заряда видны в BatteryHub.","Run the installer and keep the default folder. Pair your headset, mouse or other device over Bluetooth or connect its USB receiver. Turn the device on, launch BatteryHub from Start, and check that it shows a battery percentage.")},
+            new[]{L("Подключи к виджету","Connect the widget"),L("В настройках виджета заряда включи «Читать заряд через установленный BatteryHub» и сохрани. Для проверки выбери все устройства и включи подпись источника: рядом с показаниями появится BatteryHub, если данные пришли от него.","In the battery widget settings, turn on Use installed BatteryHub for battery readings and save. To check it, show all devices and enable Source caption. BatteryHub appears as the source if its readings are being used.")},
+            new[]{L("Если заряда нет","If a battery is missing"),L("Выведи устройство из сна и проверь его в BatteryHub. Если там процент есть, проверь стандартную папку установки и настройки виджета. Без BatteryHub Slot может всё равно показать совместимые данные Windows; неподдерживаемые устройства могут не появиться.","Wake the device and check it in BatteryHub. If BatteryHub shows a percentage, check the default install folder and widget settings. Slot can still show compatible Windows readings without BatteryHub; unsupported devices may not appear.")}
+        });
     }
     static void AddBatteryOption(StackPanel box,string label,bool value,Action<bool> apply,Action redraw){
         var check=new CheckBox{Content=label,IsChecked=value,Foreground=StudioText,Margin=new Thickness(0,5,0,0)};
@@ -391,6 +397,8 @@ public partial class Desk {
         CheckStudio(StudioTestChildren(optionsUI).OfType<Button>().Any(x=>x.Name=="BatteryHubOfficialGitHub"&&Equals(x.Tag,"https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/releases/latest"))&&
             StudioTestChildren(optionsUI).OfType<Button>().Any(x=>x.Name=="BatteryHubMaintainerReleases")&&!model.UseCompanion,
             "Official BatteryHub links do not opt the user into companion access");
+        CheckCompanionSetupGuide(optionsUI,"BatterySetupGuide","BatteryHub-Setup");
+        CheckStudio(!draft.Battery.UseCompanion,"Viewing the setup guide does not enable companion reads");
 
         var notices=new BatteryLowNotice();var at=new DateTime(2026,1,1);
         var reading=new BatteryReading{Key="m",Name="Mouse",Kind="mouse",Percent=18};

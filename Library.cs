@@ -41,7 +41,7 @@ public partial class Desk {
         catch(IOException){return false;}
     }
     public Desk(bool background) {
-        p=Read(); englishUi=p.UiLanguage=="en"; Language=System.Windows.Markup.XmlLanguage.GetLanguage(UiCulture.Name);
+        p=Read();layoutSnapGrid=p.DesktopSnapGrid;layoutSnapEdges=p.DesktopSnapEdges; englishUi=p.UiLanguage=="en"; Language=System.Windows.Markup.XmlLanguage.GetLanguage(UiCulture.Name);
         status=L("Ожидаю плеер","Waiting for a player");performer=L("Включите музыку на компьютере","Play something on your PC");MigrateMedia(); Title=BrandName; var area=SystemParameters.WorkArea;Width=Math.Min(1100,area.Width*.90);Height=Math.Min(740,area.Height*.88);MinWidth=Math.Min(740,Width);MinHeight=Math.Min(420,Height);
         Background=ColorBrush("#111722"); WindowStartupLocation=WindowStartupLocation.CenterScreen;
         RegisterSlot12Cards();Shell();
@@ -102,7 +102,8 @@ public partial class Desk {
     void SizeTileContent(string id,Window w,Border shell,StackPanel content,Placement pos){
         bool automatic=w.SizeToContent==SizeToContent.Height||w.SizeToContent==SizeToContent.WidthAndHeight;
         double width=w.ActualWidth>0?w.ActualWidth:w.Width,height=w.ActualHeight>0?w.ActualHeight:w.Height;
-        double scale=ResponsiveTileZoom(id,pos,width,height,automatic);
+        double scale=WidgetKind(id)=="pulse"&&PulseUsesWidthFit(pos)?PulseWidthFitZoom(pos):
+            WidgetKind(id)=="pulse"&&PulseUsesCompactSizing(pos)?1:ResponsiveTileZoom(id,pos,width,height,automatic);
         var transform=content.LayoutTransform as ScaleTransform;
         if(transform==null){transform=new ScaleTransform(scale,scale);content.LayoutTransform=transform;}
         else if(Math.Abs(transform.ScaleX-scale)>.004)transform.ScaleX=transform.ScaleY=scale;
@@ -155,6 +156,7 @@ public partial class Desk {
         var menu=new ContextMenu();
         var customize=new MenuItem{Name="DesktopWidgetSettings",Header=L("Настроить","Customize")};
         customize.Click+=(sender,args)=>EditWidget(id);menu.Items.Add(customize);
+        if(kind=="pulse")AddPulseQuickSizeMenu(menu,pos,()=>{ApplyWidgetTheme(id,w);Save();});
         var pin=new MenuItem {Header=L("Закрепить положение","Lock position")};menu.Items.Add(pin);
         menu.Opened+=delegate{pin.IsEnabled=!pos.Locked;};pin.Click+=delegate {pos.Locked=true;if(id=="music")RefreshMusicResizeGrips(pos);RefreshWidgetPointerSurface(id,w,pos);Save();};
         var over=new MenuItem{Name="WidgetAlwaysOnTop",Header=L("Поверх всех окон","Always on top"),IsCheckable=true,IsChecked=pos.AlwaysOnTop};
@@ -179,7 +181,7 @@ public partial class Desk {
             double min=Math.Max(CoverLayoutMinimum(pos),(unscaled+shell.Padding.Top+shell.Padding.Bottom)*(pos.Scale>0?pos.Scale:p.Scale));
             if(Math.Abs(w.MinHeight-min)>1)w.MinHeight=Math.Max(48,min);
         };
-        ResizeEdges(w,shell,pos);RefreshFrostOnMove(id,w,shell,pos);
+        ResizeEdges(id,w,shell,pos);RefreshFrostOnMove(id,w,shell,pos);
         MoveWidget(w,shell,pos);
         w.Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e){if(!quitting&&p.Layout.ContainsKey(id)){e.Cancel=true;if(pos.Visible)Toggle(id);}};
         tiles[id]=w;RefreshWidgetPointerSurface(id,w,pos);w.SourceInitialized+=(sender,args)=>RefreshWidgetPointerSurface(id,w,pos);WireTile(w);WatchZoneWindow(id,w);RegisterIdleMusicView(id,w,shell,stack);

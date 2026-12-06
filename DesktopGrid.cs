@@ -174,12 +174,13 @@ public partial class Desk {
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged-=QueueDisplayLayoutRefresh;
         displayLayoutTimer.Stop();displayLayoutTimer=null;
     }
+    void ScheduleDisplayLayoutRefresh(){
+        if(quitting||displayLayoutTimer==null)return;
+        displayLayoutTimer.Stop();displayLayoutTimer.Start();
+    }
     void QueueDisplayLayoutRefresh(object sender,EventArgs args){
         if(Dispatcher.HasShutdownStarted)return;
-        Dispatcher.BeginInvoke(new Action(()=>{
-            if(quitting||displayLayoutTimer==null)return;
-            displayLayoutTimer.Stop();displayLayoutTimer.Start();
-        }),DispatcherPriority.Background);
+        Dispatcher.BeginInvoke(new Action(ScheduleDisplayLayoutRefresh),DispatcherPriority.Background);
     }
     void RefreshDisplayWidgetPositions(bool refreshMap){
         var displays=GetDesktopDisplays(RealLayoutBounds());
@@ -197,6 +198,7 @@ public partial class Desk {
         }
         // Rebuild the map's captured coordinate area after the monitor topology changes; keep drafts.
         if(refreshMap&&refreshPlacementPage!=null&&studioSection=="Мои виджеты"&&editor==null)ShowStudioPlacements();
+        QueueDesktopSync();
     }
     Point? MoveDesktopSelection(string anchor,Dictionary<string,Point> original,Rect area,Vector offset,
         Rect[] monitors,double horizontalPixelsPerUnit,double verticalPixelsPerUnit){

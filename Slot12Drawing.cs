@@ -17,7 +17,7 @@ public partial class Desk {
     const int DrawingMaxStrokes=160,DrawingMaxPoints=18000,DrawingMaxStrokePoints=2048,DrawingHistoryDepth=25,DrawingMaxBytes=80000;
     const uint DrawingMagic=0x31444c53; // SLD1: bounded, data-only vector format.
     readonly Dictionary<string,DrawingBoardState> drawingBoards=new Dictionary<string,DrawingBoardState>(StringComparer.Ordinal);
-    const string DrawingHideDivider="drawing-hide-divider";
+    const string DrawingHideDivider="drawing-hide-divider",DrawingHideToolbar="drawing-hide-toolbar";
     static readonly Color[] DrawingColors={
         Colors.Black,Color.FromRgb(86,88,92),Color.FromRgb(155,20,45),Color.FromRgb(234,49,60),Color.FromRgb(255,125,94),
         Color.FromRgb(255,209,113),Color.FromRgb(44,175,105),Color.FromRgb(22,169,215),Color.FromRgb(61,74,190),Color.FromRgb(145,74,172),
@@ -367,6 +367,10 @@ public partial class Desk {
             Options=DrawingBoardOptions};
     }
     void DrawingBoardOptions(StackPanel host,Placement draft,Action redraw){
+        var toolbar=Option(host,L("Показывать панель инструментов","Show the toolbar"),!CanvasFlag(draft,DrawingHideToolbar));
+        toolbar.Name="DrawingToolbarVisibilityToggle";
+        RoutedEventHandler show=(sender,args)=>{draft.Extra.Flags[DrawingHideToolbar]=toolbar.IsChecked!=true;if(redraw!=null)redraw();};
+        toolbar.Checked+=show;toolbar.Unchecked+=show;
         var divider=Option(host,L("Разделительная линия под инструментами","Divider under the toolbar"),!CanvasFlag(draft,DrawingHideDivider));
         divider.Name="DrawingToolbarDividerToggle";
         RoutedEventHandler change=(sender,args)=>{draft.Extra.Flags[DrawingHideDivider]=divider.IsChecked!=true;if(redraw!=null)redraw();};
@@ -401,7 +405,9 @@ public partial class Desk {
         grid.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
         grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         var tools=new WrapPanel{Name="DrawingToolbar",Margin=new Thickness(3,0,3,1)};
-        var ribbon=new Border{Name="DrawingRibbonSurface",Child=tools,Background=DrawingRibbonFill,Padding=new Thickness(0,2,0,0)};
+        var compact=new StackPanel{Name="DrawingCompactToolbar",Orientation=Orientation.Horizontal,Visibility=Visibility.Collapsed,Margin=new Thickness(4,0,4,0)};
+        var ribbonBody=new Grid();ribbonBody.Children.Add(tools);ribbonBody.Children.Add(compact);
+        var ribbon=new Border{Name="DrawingRibbonSurface",Child=ribbonBody,Background=DrawingRibbonFill,Padding=new Thickness(0,2,0,0)};
         grid.Children.Add(MarkWidgetMoveRole(ribbon,"widget-controls"));
         var divider=new Border{Name="DrawingToolbarDivider",Height=1,
             Background=DrawingRibbonLine,Visibility=ShowIf(!CanvasFlag(pos,DrawingHideDivider)),IsHitTestVisible=false};
@@ -429,6 +435,8 @@ public partial class Desk {
         var actions=DrawingRibbonGroup(tools,"DrawingGroupActions",L("Действия","Actions"));
         var colors=DrawingRibbonGroup(tools,"DrawingGroupColors",L("Цвета","Colors"));
         var penGrid=new UniformGrid{Columns=2,Rows=2,Width=44,Height=38};drawing.Children.Add(penGrid);
+        const string eraserIcon="M2,9 L8,3 Q9,2 10,3 L14,7 Q15,8 14,9 L9,14 6,14 2,10 Z M5,6 L12,12";
+        const string moreIcon="M3,8 L3.2,8 M8,8 L8.2,8 M13,8 L13.2,8";
         const string pencilIcon="M2,13 L3,10 11,2 14,5 6,13 2,14 Z M9,4 L12,7";
         const string brushIcon="M5,2 L12,2 12,7 Q11,11 8.5,15 Q6,11 5,7 Z M5,6 L12,6 M7,3 L7,6 M9,3 L9,6 M11,3 L11,6";
         const string rectangleIcon="M2,3 L14,3 14,13 2,13 Z";
@@ -445,7 +453,7 @@ public partial class Desk {
         };
         addTool(DrawingTool.Pencil,L("Карандаш","Pencil"),pencilIcon,ColorBrush("#FFD69B"));
         addTool(DrawingTool.Text,L("Контурный текст","Outline text"),"M2,14 L8,2 14,14 M5,10 L11,10",DrawingRibbonText);
-        addTool(DrawingTool.Eraser,L("Ластик: убрать штрих","Eraser: remove stroke"),"M2,9 L8,3 Q9,2 10,3 L14,7 Q15,8 14,9 L9,14 6,14 2,10 Z M5,6 L12,12",ColorBrush("#FFC0B4"));
+        addTool(DrawingTool.Eraser,L("Ластик: убрать штрих","Eraser: remove stroke"),eraserIcon,ColorBrush("#FFC0B4"));
         addTool(DrawingTool.Picker,L("Пипетка: взять цвет со штриха","Eyedropper: pick a stroke color"),
             "M3,10 L9,4 M8,3 L13,8 M4,12 L2,14 2,11 9,4 M9,4 L11,2 Q13,1 14,2 Q15,3 14,5 L12,7 6,13 4,12",ColorBrush("#8ED9F8"));
 
@@ -518,22 +526,24 @@ public partial class Desk {
         var colorPopup=new Popup{Name="DrawingColorPopup",PlacementTarget=palette,Placement=PlacementMode.Bottom,AllowsTransparency=true,StaysOpen=false,VerticalOffset=4,
             Child=new Border{Background=DrawingRibbonFill,BorderBrush=DrawingRibbonLine,CornerRadius=new CornerRadius(6),
                 BorderThickness=new Thickness(1),Child=colorFields}};
-        colorRow.Children.Add(colorPopup);
+        grid.Children.Add(colorPopup);
         custom.TextChanged+=(sender,args)=>{
             if(!colorPopup.IsOpen)return;
             var hex=NormalizeColorInput(custom.Text);
             if(hex!=null)setInk(ColorBrush(hex).Color);
         };
         custom.KeyDown+=(sender,args)=>{if(args.Key==Key.Enter&&NormalizeColorInput(custom.Text)!=null){colorPopup.IsOpen=false;args.Handled=true;}};
-        palette.Click+=(sender,args)=>{
+        Action<Button> openColor=anchor=>{
             if(colorPopup.IsOpen){colorPopup.IsOpen=false;return;}
+            colorPopup.PlacementTarget=anchor;
             custom.Text=ColorHex(board.Ink);
             if(colorFields.Children.Count==0){
                 colorFields.Children.Add(custom);StudioColorPicker(colorFields,custom,()=>colorPopup.IsOpen=false,()=>FrozenTone(board.Ink));
             }
             colorPopup.IsOpen=true;
         };
-        palette.Unloaded+=(s,e)=>colorPopup.IsOpen=false;
+        palette.Click+=(s,e)=>openColor(palette);
+        grid.Unloaded+=(s,e)=>colorPopup.IsOpen=false;
 
         var actionGrid=new UniformGrid{Columns=2,Rows=2,Width=43,Height=38};actions.Children.Add(actionGrid);
         var undo=DrawingButton(actionGrid,L("Отменить","Undo"),"M6,3 L2,7 6,11 M2,7 L10,7 Q14,7 14,11 L14,13",()=>history(false),DrawingRibbonText);
@@ -544,6 +554,77 @@ public partial class Desk {
             canvas.Finish();if(board.Marks.Length==0)return;board.Commit(board.Marks,new DrawingMark[0]);canvas.InvalidateVisual();save();if(sync!=null)sync();
         },DrawingRibbonText);
         clear.Name="DrawingClear";MarkWidgetMoveRole(clear,IndexedMoveRole("widget-action-",13));
+        var compactBrush=DrawingButton(compact,L("Кисть","Brush"),brushIcon,()=>select(DrawingTool.Brush),DrawingRibbonText);
+        var compactEraser=DrawingButton(compact,L("Ластик","Eraser"),eraserIcon,()=>select(DrawingTool.Eraser),ColorBrush("#FFC0B4"));
+        var compactColor=DrawingControl(compact,"DrawingCompactColor",L("Текущий цвет кисти: изменить","Current brush color: change"),34,30,()=>{});
+        var compactInk=new Border{Width=17,Height=17,CornerRadius=new CornerRadius(8),BorderThickness=new Thickness(1),BorderBrush=DrawingRibbonFocus};
+        compactColor.Content=compactInk;compactColor.Click+=(s,e)=>openColor(compactColor);
+        compactBrush.Name="DrawingCompactBrush";compactEraser.Name="DrawingCompactEraser";
+        var more=DrawingButton(compact,L("Ещё","More"),moreIcon,()=>{},DrawingRibbonText);
+        more.Name="DrawingCompactMore";
+        foreach(var b in new[]{compactBrush,compactEraser,more}){b.Width=34;b.Height=30;}
+        more.Content=new TextBlock{Text=L("Ещё","More"),FontSize=10};
+        var extraMenu=DrawingPanelMenu(more,"DrawingCompactMoreMenu");
+        Action<Button> invoke=b=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Action<MenuItem> invokeMenu=m=>m.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var overflowPencil=DrawingMenuItem(extraMenu,L("Карандаш","Pencil"),pencilIcon,()=>select(DrawingTool.Pencil));
+        var overflowPicker=DrawingMenuItem(extraMenu,L("Пипетка","Eyedropper"),
+            "M3,10 L9,4 M8,3 L13,8 M4,12 L2,14 2,11 9,4 M9,4 L11,2 Q13,1 14,2 Q15,3 14,5 L12,7 6,13 4,12",()=>select(DrawingTool.Picker));
+        var overflowText=DrawingMenuItem(extraMenu,L("Контурный текст","Outline text"),"M2,14 L8,2 14,14 M5,10 L11,10",()=>select(DrawingTool.Text));
+        Func<string,MenuItem> overflowGroup=label=>{
+            var group=new MenuItem{Header=label,Foreground=DrawingRibbonText,Background=DrawingRibbonFill};extraMenu.Items.Add(group);return group;
+        };
+        Action<MenuItem,ContextMenu> copyMenu=(target,source)=>{
+            foreach(var prior in source.Items.OfType<MenuItem>()){
+                var action=prior;
+                var entry=new MenuItem{Name=prior.Name,Header=prior.Header,IsCheckable=true,Foreground=DrawingRibbonText,Background=DrawingRibbonFill};
+                entry.Click+=(sender,args)=>invokeMenu(action);target.Items.Add(entry);
+            }
+        };
+        var overflowSizes=overflowGroup(L("Толщина кисти","Brush size"));copyMenu(overflowSizes,brushMenu);
+        var overflowShapes=overflowGroup(L("Фигуры","Shapes"));copyMenu(overflowShapes,shapeMenu);
+        var overflowColors=overflowGroup(L("Палитра","Palette"));
+        for(int i=0;i<DrawingColors.Length;i++){
+            int choice=i;
+            var entry=new MenuItem{Header=labels[i],IsCheckable=true,Foreground=DrawingRibbonText,Background=DrawingRibbonFill,
+                Icon=new Border{Width=12,Height=12,Background=FrozenTone(DrawingColors[i]),CornerRadius=new CornerRadius(6),BorderThickness=new Thickness(1),BorderBrush=DrawingRibbonLine}};
+            entry.Click+=(sender,args)=>setInk(DrawingColors[choice]);overflowColors.Items.Add(entry);
+        }
+        var previousColor=new MenuItem{Header=L("Предыдущий цвет","Previous color"),Foreground=DrawingRibbonText,Background=DrawingRibbonFill};
+        previousColor.Click+=(sender,args)=>setInk(board.PreviousInk);overflowColors.Items.Add(previousColor);
+        extraMenu.Items.Add(new Separator());
+        var overflowUndo=DrawingMenuItem(extraMenu,L("Отменить","Undo"),"M6,3 L2,7 6,11 M2,7 L10,7 Q14,7 14,11 L14,13",()=>invoke(undo));
+        var overflowRedo=DrawingMenuItem(extraMenu,L("Повторить","Redo"),"M10,3 L14,7 10,11 M14,7 L6,7 Q2,7 2,11 L2,13",()=>invoke(redo));
+        var overflowClear=DrawingMenuItem(extraMenu,L("Очистить доску (можно отменить)","Clear board (can undo)"),"M3,5 L13,5 M4,5 L5,14 11,14 12,5",()=>invoke(clear));
+        foreach(var item in new[]{overflowUndo,overflowRedo,overflowClear})item.IsCheckable=false;
+        var restore=new Grid{Name="DrawingRestoreToolbarHost",VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,4,4,0)};
+        Grid.SetRow(restore,3);grid.Children.Add(restore);
+        var restoreButton=DrawingButton(restore,L("Показать инструменты","Show tools"),"M2,4 L14,4 M2,8 L14,8 M2,12 L14,12",()=>{},DrawingRibbonText);
+        restoreButton.Name="DrawingShowToolbar";restoreButton.Width=26;restoreButton.Height=24;restoreButton.Background=DrawingRibbonFill;
+        Action fitTools=()=>{};
+        Action<bool> setToolbarHidden=hidden=>{
+            pos.Extra.Flags[DrawingHideToolbar]=hidden;
+            fitTools();
+            if(sync!=null)sync();
+            if(!demo)Save();
+        };
+        restoreButton.Click+=(sender,args)=>setToolbarHidden(false);
+        var hideButton=DrawingButton(actionGrid,L("Скрыть инструменты","Hide tools"),"M2,6 L8,11 14,6",()=>setToolbarHidden(true),DrawingRibbonText);
+        hideButton.Name="DrawingHideToolbar";
+        var menuHide=DrawingMenuItem(extraMenu,L("Скрыть инструменты","Hide tools"),"M2,6 L8,11 14,6",()=>setToolbarHidden(true));menuHide.IsCheckable=false;
+        menuHide.Name="DrawingCompactHideToolbar";
+        tools.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+        var fullToolbarWidth=tools.DesiredSize.Width+1;
+        fitTools=()=>{
+            bool hidden=CanvasFlag(pos,DrawingHideToolbar);
+            bool narrow=grid.ActualWidth>0&&grid.ActualWidth<fullToolbarWidth;
+            ribbon.Visibility=ShowIf(!hidden);tools.Visibility=ShowIf(!hidden&&!narrow);compact.Visibility=ShowIf(!hidden&&narrow);
+            divider.Visibility=ShowIf(!hidden&&!CanvasFlag(pos,DrawingHideDivider));restore.Visibility=ShowIf(hidden);
+            if(hidden){extraMenu.IsOpen=false;colorPopup.IsOpen=false;}
+            else if(colorPopup.IsOpen&&colorPopup.PlacementTarget!=(narrow?compactColor:palette))colorPopup.IsOpen=false;
+            if(!narrow)extraMenu.IsOpen=false;
+        };
+        grid.SizeChanged+=(sender,args)=>fitTools();
         canvas.Picked=()=>{if(sync!=null)sync();};
         canvas.NeedsText=()=>{textInput.Focus();announce(L("Сначала впиши надпись под инструментами.","Type your label under the tools first."));};
         sync=()=>{
@@ -557,7 +638,14 @@ public partial class Desk {
             foreach(var item in shapeMenu.Items.OfType<MenuItem>())item.IsChecked=item.Name=="DrawingTool"+board.LastShape;
             current.Background=FrozenTone(board.Ink);lastColor.Background=FrozenTone(board.PreviousInk);
             canvas.Cursor=board.Tool==DrawingTool.Text?Cursors.IBeam:board.Tool==DrawingTool.Eraser?Cursors.Arrow:Cursors.Cross;
-            textInput.Visibility=ShowIf(board.Tool==DrawingTool.Text);
+            textInput.Visibility=ShowIf(board.Tool==DrawingTool.Text&&!CanvasFlag(pos,DrawingHideToolbar));
+            compactInk.Background=current.Background;
+            DrawingSelected(compactBrush,board.Tool==DrawingTool.Brush);DrawingSelected(compactEraser,board.Tool==DrawingTool.Eraser);
+            overflowPencil.IsChecked=board.Tool==DrawingTool.Pencil;overflowPicker.IsChecked=board.Tool==DrawingTool.Picker;overflowText.IsChecked=board.Tool==DrawingTool.Text;
+            foreach(var item in overflowSizes.Items.OfType<MenuItem>())item.IsChecked=item.Name=="DrawingBrushSize"+board.Width;
+            foreach(var item in overflowShapes.Items.OfType<MenuItem>())item.IsChecked=item.Name=="DrawingTool"+board.LastShape;
+            for(int i=0;i<DrawingColors.Length;i++)((MenuItem)overflowColors.Items[i]).IsChecked=board.Ink==DrawingColors[i];
+            overflowUndo.IsEnabled=board.CanUndo;overflowRedo.IsEnabled=board.CanRedo;overflowClear.IsEnabled=board.Marks.Length>0;
             undo.IsEnabled=board.CanUndo;redo.IsEnabled=board.CanRedo;clear.IsEnabled=board.Marks.Length>0;
             for(int i=0;i<swatches.Count;i++){
                 bool selected=board.Ink==DrawingColors[i];
@@ -565,13 +653,13 @@ public partial class Desk {
                 swatches[i].BorderThickness=new Thickness(selected?1.5:1);
             }
         };
-        sync();canvas.Changed=()=>{save();sync();};
+        fitTools();sync();canvas.Changed=()=>{save();sync();};
         grid.PreviewKeyDown+=(sender,args)=>{
             if(demo||textInput.IsKeyboardFocusWithin||(Keyboard.Modifiers&ModifierKeys.Control)==0)return;
             if(args.Key==Key.Z){history((Keyboard.Modifiers&ModifierKeys.Shift)!=0);args.Handled=true;}
             else if(args.Key==Key.Y){history(true);args.Handled=true;}
         };
-        if(demo){tools.IsHitTestVisible=false;foreach(var button in DraftPreviewNodes(tools).OfType<Button>())button.Focusable=false;}
+        if(demo){ribbon.IsHitTestVisible=false;restore.IsHitTestVisible=false;foreach(var button in DraftPreviewNodes(grid).OfType<Button>())button.Focusable=false;}
         else{
             Border shell=null;StackPanel content=null;
             Action fit=()=>{
@@ -743,9 +831,31 @@ public partial class Desk {
         CheckStudio(groups.Select(x=>Math.Round(x.TranslatePoint(new Point(),preview).Y)).Distinct().Count()==1,
             "The default drawing ribbon fits one continuous Paint-style row");
         sizeRibbon(240);
-        CheckStudio(groups.Select(x=>Math.Round(x.TranslatePoint(new Point(),preview).Y)).Distinct().Count()>1&&
-            groups.All(x=>x.TranslatePoint(new Point(x.ActualWidth,0),preview).X<=240),
-            "Narrow widgets wrap complete groups rather than clipping controls");
+        var ribbon=(Border)inside.Single(x=>x.Name=="DrawingRibbonSurface");
+        var ribbonBody=(Grid)ribbon.Child;
+        var compactToolbar=ribbonBody.Children.OfType<StackPanel>().Single(x=>x.Name=="DrawingCompactToolbar");
+        var restoreHost=((Grid)outer.Child).Children.OfType<Grid>().Single(x=>x.Name=="DrawingRestoreToolbarHost");
+        var moreButton=compactToolbar.Children.OfType<Button>().Single(x=>x.Name=="DrawingCompactMore");
+        CheckStudio(compactToolbar.Visibility==Visibility.Visible&&compactToolbar.Children.Count==4&&
+            ribbonBody.Children.OfType<WrapPanel>().Single().Visibility==Visibility.Collapsed&&
+            moreButton.ContextMenu.Items.OfType<MenuItem>().Any(x=>x.Items.Count==21),
+            "Narrow widget keeps brush, eraser and color, and moves all actions to More");
+        var canvas=inside.OfType<DrawingInput>().Single();
+        var menuHide=moreButton.ContextMenu.Items.OfType<MenuItem>().Single(x=>x.Name=="DrawingCompactHideToolbar");
+        menuHide.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        CheckStudio(CanvasFlag(draft,DrawingHideToolbar)&&inside.Single(x=>x.Name=="DrawingRibbonSurface").Visibility==Visibility.Collapsed&&
+            restoreHost.Visibility==Visibility.Visible&&DraftPreviewNodes(outer).OfType<DrawingInput>().Single()==canvas,
+            "Hiding tools leaves the same canvas and shows the restore control");
+        restoreHost.Children.OfType<Button>().Single(x=>x.Name=="DrawingShowToolbar").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        CheckStudio(!CanvasFlag(draft,DrawingHideToolbar)&&compactToolbar.Visibility==Visibility.Visible&&
+            ((SolidColorBrush)inkMarker.Background).Color==Colors.White,"Restoring tools keeps the brush state");
+        settings.Children.OfType<CheckBox>().Single(x=>x.Name=="DrawingToolbarVisibilityToggle").IsChecked=false;
+        var storedDraft=json.Deserialize<Placement>(json.Serialize(draft));
+        var hidden=Slot12Preview(DrawingKind,storedDraft);
+        CheckStudio(CanvasFlag(storedDraft,DrawingHideToolbar)&&((Grid)((Border)hidden).Child).Children.OfType<Border>()
+            .Single(x=>x.Name=="DrawingRibbonSurface").Visibility==Visibility.Collapsed,
+            "The Settings switch persists hidden tools across new windows");
+        settings.Children.OfType<CheckBox>().Single(x=>x.Name=="DrawingToolbarVisibilityToggle").IsChecked=true;
         sizeRibbon(330);
         var picture=new RenderTargetBitmap(330,164,96,96,PixelFormats.Pbgra32);picture.Render(preview);
         var pixels=new byte[330*164*4];picture.CopyPixels(pixels,330*4,0);

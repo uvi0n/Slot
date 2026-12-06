@@ -23,6 +23,9 @@ public partial class Desk {
     static bool DraftMatchesRole(FrameworkElement node,string key){
         var roles=DraftRole(node).Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
         if(key=="unified-ink")return roles.Length>0&&!roles.Contains("border")&&!roles.Contains("note-ink");
+        if(key=="pulse-labels")return PulseMetrics.Any(metric=>roles.Contains(metric+"-label"));
+        if(key=="pulse-values")return PulseMetrics.Any(metric=>roles.Contains(metric));
+        if(key=="pulse-gauges")return PulseMetrics.Any(metric=>roles.Contains(metric+"-graph"));
         return roles.Contains(key)||ReadWidgetMoveRole(node)==key;
     }
     sealed class DraftColorOverlay : FrameworkElement {
@@ -185,7 +188,10 @@ public partial class Desk {
                 lyrics,MarkDraftRole(WavePreview(draft),"waves"),MusicWaveSlot(draft),IsInlineMusicVolume(draft)?VolumeAlignmentKey(draft):null,
                 EffectiveMusicSourcePosition(draft,MusicWaveSlot(draft)),this,draft,true);
             SetMusicControlMargins(draft,barPreview,buttonPreview);
-        }else if(kind=="pulse")body.Children.Add(PulseWidgetPreview(draft));
+        }else if(kind=="pulse"){
+            if(PulseUsesAnyFit(draft)){body.Width=Double.NaN;body.MinWidth=0;}
+            body.Children.Add(PulseWidgetPreview(draft));
+        }
         else if(kind=="launcher")body.Children.Add(LauncherWidgetPreview(draft));
         else if(kind=="tasks")body.Children.Add(TodayTasksWidgetPreview(draft));
         else if(kind=="battery")body.Children.Add(BatteryWidgetPreview(draft));else if(kind=="network")body.Children.Add(NetworkHealthWidgetPreview(draft));else if(Slot12Descriptor(id)!=null)body.Children.Add(Slot12Preview(id,draft));

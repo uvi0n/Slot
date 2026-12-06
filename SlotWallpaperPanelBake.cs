@@ -98,6 +98,12 @@ public partial class Desk {
     readonly System.Windows.Threading.DispatcherTimer bakedPanelTimer=new System.Windows.Threading.DispatcherTimer{
         Interval=TimeSpan.FromSeconds(4)
     };
+    readonly System.Windows.Threading.DispatcherTimer bakedStartupTimer=new System.Windows.Threading.DispatcherTimer{
+        Interval=TimeSpan.FromSeconds(2)
+    };
+    DateTime bakedStartupDeadline;
+    int bakedStartupAttempts;
+    bool bakedExportBusy;
     static string BakedPanelStore(){
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Slot","PanelWallpaper");
     }
@@ -139,6 +145,24 @@ public partial class Desk {
     static string BakedPanelStamp(Placement placement){
         return Hash(System.Text.Encoding.UTF8.GetBytes(json.Serialize(placement)));
     }
+    static bool BakedPanelStampMatches(Placement placement,string stamp){
+        if(BakedPanelStamp(placement)==stamp)return true;
+        var state=json.DeserializeObject(json.Serialize(placement)) as Dictionary<string,object>;
+        object nested;
+        if(state==null||!state.TryGetValue("Pulse",out nested))return false;
+        var pulse=nested as Dictionary<string,object>;
+        if(pulse==null)return false;
+        // A Pulse schema upgrade does not change the appearance of an embedded desktop panel.
+        pulse.Remove("FitWidthOnly");
+        if(Hash(System.Text.Encoding.UTF8.GetBytes(json.Serialize(state)))==stamp)return true;
+        pulse.Remove("KeepManualSize");
+        if(Hash(System.Text.Encoding.UTF8.GetBytes(json.Serialize(state)))==stamp)return true;
+        pulse.Remove("HideGauges");pulse.Remove("GaugeLength");
+        if(Hash(System.Text.Encoding.UTF8.GetBytes(json.Serialize(state)))==stamp)return true;
+        foreach(string key in new[]{"ShowCpuFan","ShowGpuFan","ShowCpuPower","ShowGpuPower","ShowSsdTemp",
+            "LayoutMode","HideHeading","MetricOrder","HiddenParts"})pulse.Remove(key);
+        return Hash(System.Text.Encoding.UTF8.GetBytes(json.Serialize(state)))==stamp;
+    }
     static Dictionary<string,string> WallpaperPanelMembers(WallpaperPanelLease.Record record){
         if(record!=null&&record.Members!=null&&record.Members.Count>0)return record.Members;
         var items=new Dictionary<string,string>(StringComparer.Ordinal);
@@ -167,6 +191,29 @@ public partial class Desk {
             bakedPanelState=BakedPanelLease().Load();
             if(bakedPanelState!=null){CheckBakedPanel();if(bakedPanelState!=null)bakedPanelTimer.Start();}
         }catch(Exception){}
+        if(p.AutoBakeWallpaperPanels){
+            bakedStartupAttempts=0;bakedStartupDeadline=DateTime.UtcNow.AddMinutes(15);
+            bakedStartupTimer.Tick+=RunStartupWallpaperPanels;
+            bakedStartupTimer.Start();
+        }
+    }
+    static bool ShouldStartPanelBake(bool enabled,bool blocked,bool alreadyEmbedded,int count){
+        return enabled&&!blocked&&!alreadyEmbedded&&count>0;
+    }
+    bool StartupPanelBakeBlocked(){
+        return quitting||WidgetsSuppressed||fullscreenPaused||studioFocus||slotWallpaperRoutineBusy;
+    }
+    async void RunStartupWallpaperPanels(object sender,EventArgs args){
+        if(!p.AutoBakeWallpaperPanels||quitting||DateTime.UtcNow>=bakedStartupDeadline){bakedStartupTimer.Stop();return;}
+        if(StartupPanelBakeBlocked()||bakedPanelBusy||bakedExportBusy)return;
+        var ids=VisibleGlassPanels();
+        if(ids.Length==0||ids.All(BakedPanelCurrent)){bakedStartupTimer.Stop();return;}
+        if(++bakedStartupAttempts>=12){bakedStartupTimer.Stop();return;}
+        if(!ShouldStartPanelBake(p.AutoBakeWallpaperPanels,StartupPanelBakeBlocked(),ids.All(BakedPanelCurrent),ids.Length)||
+            ids.Any(id=>ReadBakedPanelPart(id)==null))return;
+        if(!BakedPanelStaticDesktop()){bakedStartupTimer.Stop();return;}
+        bakedStartupTimer.Stop();
+        try{await BakeWallpaperPanels(ids,true,true);}catch(Exception){}
     }
     void CheckBakedPanel(){
         if(bakedPanelState==null||bakedPanelBusy||quitting)return;
@@ -176,7 +223,7 @@ public partial class Desk {
             if(String.IsNullOrEmpty(current))return;
             bool same=String.Equals(current,active.Generated,StringComparison.OrdinalIgnoreCase);
             var members=WallpaperPanelMembers(active);
-            var expected=members.Count>0&&members.All(member=>CanBakePanelSelection(member.Key)&&BakedPanelStamp(p.Layout[member.Key])==member.Value);
+            var expected=members.Count>0&&members.All(member=>CanBakePanelSelection(member.Key)&&BakedPanelStampMatches(p.Layout[member.Key],member.Value));
             if(!same||!expected||studioFocus)EndBakedPanel(false);
         }catch(Exception){}
     }
@@ -195,13 +242,14 @@ public partial class Desk {
         return true;
     }
     void RestoreBakedPanelOnQuit(){
-        bakedPanelTimer.Stop();
+        bakedStartupTimer.Stop();bakedPanelTimer.Stop();
         if(bakedPanelState==null)return;
         try{EndBakedPanel(true);}catch(Exception){}
     }
     System.Threading.Tasks.Task<string> BakeSelectedPanel(string id){return BakeWallpaperPanels(new[]{id},false);}
-    async System.Threading.Tasks.Task<string> BakeWallpaperPanels(string[] ids,bool group){
-        if(IsDesignSelfTest||IsDesignPreview||bakedPanelBusy||(!group&&bakedPanelState!=null)||ids.Length<1||ids.Length>MaxWidgetCopies+1)
+    async System.Threading.Tasks.Task<string> BakeWallpaperPanels(string[] ids,bool group,bool startup=false){
+        if(!startup)bakedStartupTimer.Stop();
+        if(IsDesignSelfTest||IsDesignPreview||bakedPanelBusy||bakedExportBusy||(startup&&StartupPanelBakeBlocked())||(!group&&bakedPanelState!=null)||ids.Length<1||ids.Length>MaxWidgetCopies+1)
             return L("Сохрани панель со стеклянным фоном, без режима «Поверх всех окон».","Save the panel with a glass background and Always on top turned off.");
         if(!BakedPanelStaticDesktop())return L("Нужны статичные обои Windows. Слайд-шоу и Wallpaper Engine не меняю.","Use a static Windows wallpaper. Slideshows and Wallpaper Engine are not changed.");
         var parts=ids.Select(ReadBakedPanelPart).ToArray();
@@ -215,6 +263,9 @@ public partial class Desk {
             return L("Панели должны целиком быть на одном экране. Нужны статичные обои Windows в режиме «Заполнение».",
                 "The panels must fit on one monitor with static Windows wallpaper set to Fill.");
         string original=previous==null?target.Display.File:previous.Original;
+        if(IsSavedPanelWallpaper(original,p.BakedWallpaperExports))
+            return L("На этих обоях панели уже нарисованы. Выбери исходное фото, чтобы встроить их заново.",
+                "These exported wallpapers already contain the panels. Choose the original picture to embed them again.");
         string dir=BakedPanelStore();string generated=Path.Combine(dir,"panel-"+Guid.NewGuid().ToString("N")+".png");
         bakedPanelBusy=true;
         try{
@@ -234,7 +285,7 @@ public partial class Desk {
             }){IsBackground=true,Name="Slot panel wallpaper renderer"};
             worker.SetApartmentState(System.Threading.ApartmentState.STA);worker.Start();
             await completed.Task;
-            if(quitting||!BakedPanelStaticDesktop()||parts.Any(part=>{
+            if(quitting||(startup&&(!p.AutoBakeWallpaperPanels||StartupPanelBakeBlocked()))||!BakedPanelStaticDesktop()||parts.Any(part=>{
                 var now=ReadBakedPanelPart(part.Id);
                 return now==null||now.Stamp!=part.Stamp||now.Bounds!=part.Bounds||now.Dpi!=part.Dpi;
             }))return L("Панель или обои изменились. Копия не применена.","The panel or wallpaper changed. The copy was not applied.");
@@ -263,6 +314,85 @@ public partial class Desk {
                 if(refreshPlacementPage!=null&&!quitting)refreshPlacementPage();
             }));
         }
+    }
+    static string PanelExportHash(string path){
+        if(!DesktopWallpaperSource.IsFixedLocalPath(path)||!DesktopWallpaperSource.NoReparsePoints(path))return null;
+        using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))
+        using(var sha=System.Security.Cryptography.SHA256.Create()){
+            if(stream.Length<8||stream.Length>128L*1024*1024)return null;
+            return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","");
+        }
+    }
+    static bool IsSavedPanelWallpaper(string path,List<string> known){
+        if(known==null||known.Count==0)return false;
+        try{
+            var hash=PanelExportHash(path);
+            return hash!=null&&known.Take(32).Contains(hash,StringComparer.OrdinalIgnoreCase);
+        }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+    }
+    static bool PanelExportTargetAllowed(string path,string source,string active,string managed){
+        if(!DesktopWallpaperSource.IsFixedLocalPath(path)||!String.Equals(Path.GetExtension(path),".png",StringComparison.OrdinalIgnoreCase))return false;
+        string full=Path.GetFullPath(path);
+        string managedPrefix=Path.GetFullPath(managed).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+        return !File.Exists(full)&&!Directory.Exists(full)&&DesktopWallpaperSource.NoReparsePoints(Path.GetDirectoryName(full))&&
+            !full.StartsWith(managedPrefix,StringComparison.OrdinalIgnoreCase)&&
+            !String.Equals(full,source,StringComparison.OrdinalIgnoreCase)&&!String.Equals(full,active,StringComparison.OrdinalIgnoreCase);
+    }
+    static void SavePanelExport(BitmapSource image,string path,string source,string active,string managed){
+        if(!PanelExportTargetAllowed(path,source,active,managed))throw new IOException("Choose a new PNG outside the managed wallpaper folder.");
+        string temp=Path.Combine(Path.GetDirectoryName(path),".slot-panel-"+Guid.NewGuid().ToString("N")+".tmp");
+        try{
+            WriteBakedPanelPng(new FormatConvertedBitmap(image,PixelFormats.Bgra32,null,0),temp);
+            if(!PanelExportTargetAllowed(path,source,active,managed))throw new IOException("Export destination changed.");
+            File.Move(temp,path);
+        }finally{if(File.Exists(temp))File.Delete(temp);}
+    }
+    async System.Threading.Tasks.Task<string> SaveWallpaperWithPanels(){
+        if(IsDesignSelfTest||IsDesignPreview||bakedPanelBusy||bakedExportBusy||!BakedPanelStaticDesktop())
+            return L("Экспорт работает со статичными обоями Windows в режиме «Заполнение».","Export requires static Windows wallpaper in Fill mode.");
+        var ids=VisibleGlassPanels();
+        var parts=ids.Select(ReadBakedPanelPart).ToArray();
+        if(parts.Length==0||parts.Any(x=>x==null))
+            return L("Добавь и сохрани хотя бы одну стеклянную панель.","Add and save at least one glass panel.");
+        var area=parts[0].Bounds;foreach(var part in parts)area.Union(part.Bounds);
+        var target=DesktopWallpaperInstall.GetBakedPanelDisplay(area);
+        var active=bakedPanelState;
+        if(target==null||(active!=null&&(!String.Equals(target.Id,active.Monitor,StringComparison.OrdinalIgnoreCase)||
+            !String.Equals(target.Display.File,active.Generated,StringComparison.OrdinalIgnoreCase))))
+            return L("Для экспорта все панели должны быть на одном экране. Нужен режим «Заполнение».",
+                "Export requires all panels on one screen with wallpaper in Fill mode.");
+        var source=active==null?target.Display.File:active.Original;
+        if(IsSavedPanelWallpaper(source,p.BakedWallpaperExports))
+            return L("Эти обои уже содержат панели. Для нового экспорта выбери исходное фото.","This wallpaper already contains panels. Select the original picture before exporting again.");
+        var picker=new Microsoft.Win32.SaveFileDialog{
+            Title=L("Сохранить обои с панелями","Save wallpaper with panels"),Filter="PNG (*.png)|*.png",DefaultExt=".png",
+            AddExtension=true,OverwritePrompt=false,FileName="Slot-panels-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")
+        };
+        if(picker.ShowDialog(this)!=true)return null;
+        string path=picker.FileName,managed=BakedPanelStore();
+        if(!PanelExportTargetAllowed(path,source,active==null?null:active.Generated,managed))
+            return L("Выбери новое имя PNG вне папки обоев Slot. Существующие файлы не перезаписываются.",
+                "Choose a new PNG outside Slot's wallpaper folder. Existing files are not overwritten.");
+        bakedExportBusy=true;
+        try{
+            var completed=new System.Threading.Tasks.TaskCompletionSource<string>();
+            var worker=new System.Threading.Thread(()=>{
+                try{
+                    SavePanelExport(RenderBakedPanelsWallpaper(BakedPanelLoad(source),target.Display,parts),
+                        path,source,active==null?null:active.Generated,managed);
+                    completed.TrySetResult(PanelExportHash(path));
+                }catch(Exception e){completed.TrySetException(e);}
+            }){IsBackground=true,Name="Slot wallpaper PNG exporter",Priority=System.Threading.ThreadPriority.BelowNormal};
+            worker.SetApartmentState(System.Threading.ApartmentState.STA);worker.Start();
+            string digest=await completed.Task;
+            if(digest!=null&&!quitting){
+                p.BakedWallpaperExports=new[]{digest}.Concat(p.BakedWallpaperExports??new List<string>())
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToList();
+                Save();
+            }
+            return L("PNG сохранён. Обои Windows не изменены.","PNG saved. Windows wallpaper was not changed.");
+        }catch(Exception){return L("Не удалось сохранить PNG. Выбери доступную папку и новое имя.","Could not save the PNG. Choose a writable folder and a new filename.");}
+        finally{bakedExportBusy=false;}
     }
     static void CheckBakedWallpaperPanel(){
         var original=NeutralWallpaperImage();
@@ -294,9 +424,29 @@ public partial class Desk {
             CheckStudio(Enumerable.Range(0,4).Any(c=>bytes[center+c]!=a[center+c]),"Every panel in the group contributes pixels");
         }
         CheckStudio(bytes.Skip(200*4).Take(4).SequenceEqual(a.Skip(200*4).Take(4)),"Group preserves wallpaper away from panels");
+        CheckStudio(ShouldStartPanelBake(true,false,false,3)&&!ShouldStartPanelBake(false,false,false,3)&&
+            !ShouldStartPanelBake(true,true,false,3)&&!ShouldStartPanelBake(true,false,true,3)&&!ShouldStartPanelBake(true,false,false,0),
+            "Panel startup is opt-in and does not render when blocked or already embedded");
+        CheckStudio(json.Deserialize<Profile>(json.Serialize(new Profile{AutoBakeWallpaperPanels=true})).AutoBakeWallpaperPanels,
+            "Auto embed preference is stored in the profile");
+        var tmpDir=Path.Combine(Path.GetTempPath(),"slot-wallpaper-export-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(tmpDir);
+        var output=Path.Combine(tmpDir,"composited.png");var managed=Path.Combine(tmpDir,"managed");Directory.CreateDirectory(managed);
+        try{
+            CheckStudio(!PanelExportTargetAllowed(Path.Combine(managed,"panel.png"),null,null,managed)&&
+                !PanelExportTargetAllowed(output,output,null,managed),"Export blocks managed paths and sources");
+            SavePanelExport(group,output,null,null,managed);
+            var reloaded=BakedPanelLoad(output);var unpacked=new byte[bytes.Length];var expectedPng=new byte[bytes.Length];
+            new FormatConvertedBitmap(reloaded,PixelFormats.Bgra32,null,0).CopyPixels(unpacked,stride,0);
+            new FormatConvertedBitmap(group,PixelFormats.Bgra32,null,0).CopyPixels(expectedPng,stride,0);
+            CheckStudio(reloaded.PixelWidth==320&&reloaded.PixelHeight==180,"Export retains the wallpaper resolution");
+            CheckStudio(unpacked.SequenceEqual(expectedPng),"PNG round trip retains straight-alpha composite pixels");
+            CheckStudio(IsSavedPanelWallpaper(output,new List<string>{PanelExportHash(output)}),"A saved PNG is recognized by content");
+            CheckStudio(!PanelExportTargetAllowed(output,null,null,managed),"Export never overwrites existing files");
+        }finally{if(File.Exists(output))File.Delete(output);Directory.Delete(managed);Directory.Delete(tmpDir);}
         p.AlwaysOnTop=true;CheckStudio(!CanBakePanelAppearance(p),"Pinned panels are ineligible");
     }
     string RemovePanelFromWallpaper(){
+        bakedStartupTimer.Stop();
         if(bakedPanelBusy||bakedPanelState==null)return null;
         try{
             return EndBakedPanel(false)?null:
@@ -316,16 +466,23 @@ public partial class Desk {
         var actions=new WrapPanel();
         var embedAll=StudioButton(L("Встроить все панели","Embed all panels"),()=>{});
         embedAll.Name="DesktopMapEmbedAllPanels";
-        actions.Children.Add(embedAll);actions.Children.Add(button);
+        var export=StudioButton(L("Сохранить обои с панелями","Save wallpaper with panels"),()=>{});
+        export.Name="DesktopMapExportWallpaperPanels";
+        export.ToolTip=L("Сохраняет отдельный PNG без ярлыков и не меняет обои Windows.","Saves a separate PNG without desktop icons and leaves Windows wallpaper unchanged.");
+        actions.Children.Add(embedAll);actions.Children.Add(export);actions.Children.Add(button);
         DockPanel.SetDock(actions,Dock.Right);row.Children.Add(actions);
         var title=GuideText(L("Панель встроена в обои","Panel is embedded in the wallpaper"),12,StudioText);
         title.VerticalAlignment=VerticalAlignment.Center;title.TextWrapping=TextWrapping.Wrap;row.Children.Add(title);
         box.Children.Add(row);
+        var auto=new CheckBox{Name="DesktopMapAutoBakePanels",Content=L("Встраивать панели при запуске Slot","Embed panels when Slot starts"),
+            IsChecked=p.AutoBakeWallpaperPanels,Foreground=StudioText,Margin=new Thickness(0,5,0,2)};
+        box.Children.Add(auto);
         var feedback=GuideText("",11,StudioMuted);feedback.TextWrapping=TextWrapping.Wrap;box.Children.Add(feedback);
         Action sync=()=>{
             var ids=VisibleGlassPanels();bool active=bakedPanelState!=null;
-            bool canGroup=ids.Length>1&&!ids.All(BakedPanelCurrent);
-            box.Visibility=ShowIf(active||canGroup||!String.IsNullOrEmpty(feedback.Text));
+            bool canGroup=ids.Length>0&&!ids.All(BakedPanelCurrent);
+            box.Visibility=ShowIf(active||ids.Length>0||p.AutoBakeWallpaperPanels||!String.IsNullOrEmpty(feedback.Text));
+            export.Visibility=ShowIf(ids.Length>0);export.IsEnabled=!bakedPanelBusy&&!bakedExportBusy;
             title.Text=active?L("Панели в обоях: ","Panels in wallpaper: ")+WallpaperPanelMembers(bakedPanelState).Count:
                 L("Стеклянные панели на рабочем столе","Desktop glass panels");
             button.Visibility=ShowIf(active);
@@ -334,6 +491,14 @@ public partial class Desk {
             embedAll.IsEnabled=!bakedPanelBusy;
         };
         refresh=sync;sync();
+        auto.Checked+=(s,e)=>{p.AutoBakeWallpaperPanels=true;Save();sync();};
+        auto.Unchecked+=(s,e)=>{p.AutoBakeWallpaperPanels=false;bakedStartupTimer.Stop();Save();sync();};
+        export.Click+=async(s,e)=>{
+            if(bakedPanelBusy||bakedExportBusy)return;
+            try{var task=SaveWallpaperWithPanels();sync();var message=await task;if(message!=null)feedback.Text=message;}
+            catch(Exception){feedback.Text=L("Не удалось сохранить обои.","Could not save the wallpaper.");}
+            finally{sync();}
+        };
         button.Click+=(s,e)=>{feedback.Text=RemovePanelFromWallpaper()??"";sync();};
         embedAll.Click+=async(s,e)=>{
             if(bakedPanelBusy)return;

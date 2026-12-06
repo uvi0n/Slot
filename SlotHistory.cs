@@ -99,6 +99,7 @@ public partial class Desk {
             target.Layout[pair.Key]=live;
         }
         foreach(var field in SlotReversibleFields)field.SetValue(p,field.GetValue(target));
+        layoutSnapGrid=p.DesktopSnapGrid;layoutSnapEdges=p.DesktopSnapEdges;
         if(weatherLocationChanged){
             locationRequest++;p.Forecast="";p.WeatherCode=null;p.WeatherIsDay=null;p.WeatherConditionChecked=false;
             p.Updated=DateTime.MinValue;retry=DateTime.MinValue;
@@ -122,12 +123,13 @@ public partial class Desk {
                 if(!p.Layout.TryGetValue(entry.Key,out pos))continue;
                 var w=entry.Value;
                 var size=StudioStartingSize(entry.Key);
-                var location=LimitTilePosition(RealLayoutBounds(),new Size(pos.Width>0?pos.Width:size.Width,pos.Height>0?pos.Height:size.Height),new Point(pos.X,pos.Y));
+                var location=LiveDisplayWidgetPosition(new Size(pos.Width>0?pos.Width:size.Width,pos.Height>0?pos.Height:size.Height),new Point(pos.X,pos.Y));
                 w.Left=location.X;w.Top=location.Y;
                 if(pos.Width>0&&pos.Height>0){w.SizeToContent=SizeToContent.Manual;w.Width=Math.Max(w.MinWidth,pos.Width);w.Height=Math.Max(w.MinHeight,pos.Height);}
                 else {w.Width=size.Width;var kind=WidgetKind(entry.Key);if(IsMedia(entry.Key)||kind=="calendar"){w.Height=Double.NaN;w.SizeToContent=SizeToContent.Height;}else{w.Height=size.Height;w.SizeToContent=SizeToContent.Manual;}}
                 SwitchStyle(w);Sync(entry.Key);RefreshSlot12Widget(entry.Key);
             }
+            RefreshDisplayWidgetPositions(false);
             InvalidateLyrics();ConfigureUpdates();CheckFullscreenState(true);UpdateSuppressedWindows();SyncNetworkHealthTimer();ClearDesktopDraft();
             ApplyTheme();UpdateWeatherFields();UpdateExtras();Tick();SyncDesktop();Filter();
             if(refreshPlacementPage!=null)refreshPlacementPage();
