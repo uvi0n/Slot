@@ -28,7 +28,7 @@ public partial class Desk {
     bool IsBuilder(string id){return WidgetKind(id)=="custom" || id.StartsWith("block-");}
     void Shell(){
         WindowStyle=WindowStyle.None; ResizeMode=ResizeMode.CanResize;
-        System.Windows.Shell.WindowChrome.SetWindowChrome(this,new System.Windows.Shell.WindowChrome{CaptionHeight=0,GlassFrameThickness=new Thickness(0),ResizeBorderThickness=new Thickness(5)});
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this,new System.Windows.Shell.WindowChrome{CaptionHeight=0,GlassFrameThickness=new Thickness(0),ResizeBorderThickness=new Thickness(10)});
         Content=stage;stage.Children.Add(home);home.Background=StudioBase;
         var title=Label("",12,StudioText);title.Margin=new Thickness(12,0,0,0);
         title.Inlines.Add(new System.Windows.Documents.InlineUIContainer(new Image{Source=Sample("Mark"),Width=19,Height=19,Margin=new Thickness(0,0,7,0)}){BaselineAlignment=BaselineAlignment.Center});

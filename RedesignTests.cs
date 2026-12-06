@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Reflection;
 using System.IO;
 using System.Linq;
@@ -490,6 +490,7 @@ public partial class Desk {
             StudioTestClick(noteHost,"Ластик");CheckStudio(inkCanvas.EditingMode==InkCanvasEditingMode.EraseByStroke,"Eraser mode");
             StudioTestClick(noteHost,"Текст");CheckStudio(!rich.IsReadOnly&&!inkCanvas.IsHitTestVisible,"Back to text mode");
             CheckStudio(d.ResizeMode==ResizeMode.CanResize,"No visible shell resize grip");
+            CheckStudio(System.Windows.Shell.WindowChrome.GetWindowChrome(d).ResizeBorderThickness==new Thickness(10),"Accessible 10-DIP window resize border");
             log.Add("PASS all widget preview materials and fonts, responsive media, compact volume, and legacy sketch formatting");
             var parsed=json.Deserialize<Placement>(json.Serialize(untouched));CheckStudio(!WidgetPart(parsed,"weekday")&&parsed.Look.Font=="Consolas","Widget styling round-trip");
             CheckStudio(Math.Abs(VolumeDelta(40,70)-.3)<.001&&VolumeDelta(50,150)==.5&&d.volumeSlider.Maximum==100,"Spotify volume control and delta");
