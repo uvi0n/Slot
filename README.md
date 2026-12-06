@@ -2,7 +2,7 @@
 
 Настраиваемые виджеты для рабочего стола: часы, погода, календарь, заметки, фото и видео. Музыкальный виджет показывает обложку, текст песни и визуализацию звука. Свой виджет можно собрать в конструкторе.
 
-[![Скачать Slot для Windows 10 и 11 (64 бита)](branding/download-slot.svg)](https://github.com/uvi0n/Slot/releases/latest/download/Slot.exe) [![Скачать Slot для macOS 13+ (Preview)](branding/download-slot-macos.svg)](https://github.com/uvi0n/Slot/releases/download/v1.3.24/Slot-macOS-0.1.0-preview.zip)
+[![Скачать Slot для Windows 10 и 11 (64 бита)](branding/download-slot.svg)](https://github.com/uvi0n/Slot/releases/latest/download/Slot.exe) [![Скачать Slot для macOS 13+ (Preview)](branding/download-slot-macos.svg)](https://github.com/uvi0n/Slot/releases/download/v1.3.35/Slot-macOS-0.1.0-preview.zip)
 
 Скачайте и запустите **Slot.exe**. Если кнопка не сработала, откройте [последний релиз](https://github.com/uvi0n/Slot/releases/latest) и выберите **Slot.exe** в разделе **Assets**. Установщик не нужен. Требуется Windows 10 или 11 (64 бита).
 
