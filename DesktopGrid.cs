@@ -15,6 +15,7 @@ public partial class Desk {
     double layoutMapZoom=1;
     const double DesktopEdgeTolerancePixels=7;
     int layoutGridStep=16,layoutSidebarSection;
+    readonly HashSet<string> layoutPresetHomes=new HashSet<string>(StringComparer.Ordinal);
 
     bool DesktopWidgetCanArrange(string id){
         Placement pos;
@@ -25,11 +26,11 @@ public partial class Desk {
         if(DesktopWidgetCanArrange(id)&&!layoutSelection.Contains(id))layoutSelection.Add(id);
     }
     void ClearDesktopDraft(){
-        layoutDraft.Clear();layoutSizeDraft.Clear();layoutAddedDraft.Clear();layoutWallpaperDraft=null;DiscardPersonalMapSnapshot();
+        layoutDraft.Clear();layoutPresetHomes.Clear();layoutSizeDraft.Clear();layoutAddedDraft.Clear();layoutWallpaperDraft=null;DiscardPersonalMapSnapshot();
     }
     int DesktopDraftCount(){return layoutDraft.Keys.Union(layoutSizeDraft.Keys).Union(layoutAddedDraft).Count()+(layoutWallpaperDraft!=null?1:0);}
     void ForgetDesktopWidgetDraft(string id){
-        layoutDraft.Remove(id);layoutSizeDraft.Remove(id);layoutSelection.Remove(id);layoutAddedDraft.Remove(id);
+        layoutDraft.Remove(id);layoutPresetHomes.Remove(id);layoutSizeDraft.Remove(id);layoutSelection.Remove(id);layoutAddedDraft.Remove(id);
     }
     bool DesktopAnyPending(string id){return layoutDraft.ContainsKey(id)||layoutSizeDraft.ContainsKey(id)||layoutAddedDraft.Contains(id);}
     static bool ValidDesktopDimension(double d){return !Double.IsNaN(d)&&!Double.IsInfinity(d)&&d>0;}

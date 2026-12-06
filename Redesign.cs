@@ -466,7 +466,7 @@ public partial class Desk {
                         Math.Max(tile.MinHeight,LayoutDimension(tile.ActualHeight,tile.Height,pos.Height,start.Height)));
     }
     Point LayoutTilePoint(string id){
-        Point at;if(layoutDraft.TryGetValue(id,out at))return at;
+        Point at;if(layoutDraft.TryGetValue(id,out at))return layoutPresetHomes.Contains(id)?LiveDisplayWidgetPosition(LayoutTileSize(id),at):at;
         var tile=tiles[id];var pos=p.Layout[id];
         return new Point(Double.IsNaN(tile.Left)?pos.X:tile.Left,Double.IsNaN(tile.Top)?pos.Y:tile.Top);
     }
@@ -507,6 +507,7 @@ public partial class Desk {
     }
     bool SetLayoutDraft(string id,Point position){
         if(!DesktopWidgetCanArrange(id))return false;
+        layoutPresetHomes.Remove(id);
         var pos=p.Layout[id];
         var tile=tiles[id];double x=Double.IsNaN(tile.Left)?pos.X:tile.Left,y=Double.IsNaN(tile.Top)?pos.Y:tile.Top;
         if(Math.Abs(x-position.X)<.0001&&Math.Abs(y-position.Y)<.0001)return layoutDraft.Remove(id);
@@ -515,11 +516,12 @@ public partial class Desk {
     void CommitLayoutDraft(){
         try{
             var additions=layoutAddedDraft.ToArray();
+            bool restoreHomes=layoutPresetHomes.Count>0;
             var pending=layoutDraft.Keys.Union(layoutSizeDraft.Keys).Union(additions).ToArray();
             foreach(string id in pending){
                 if(!DesktopWidgetCanArrange(id))continue;
                 var pos=p.Layout[id];var tile=tiles[id];
-                Point point;if(layoutDraft.TryGetValue(id,out point)){pos.X=point.X;pos.Y=point.Y;tile.Left=pos.X;tile.Top=pos.Y;}
+                Point point;if(layoutDraft.TryGetValue(id,out point)){pos.X=point.X;pos.Y=point.Y;if(!layoutPresetHomes.Contains(id)){tile.Left=pos.X;tile.Top=pos.Y;}}
                 Size size;if(layoutSizeDraft.TryGetValue(id,out size)){
                     if(WidgetKind(id)=="pulse"&&PulseUsesAnyFit(pos)){
                         MakePulseSizeManual(pos);
@@ -532,19 +534,21 @@ public partial class Desk {
             bool changedBackdrop=layoutWallpaperDraft!=null;
             var oldBackdrop=p.StudioSelectedWallpaper;
             if(changedBackdrop)SetMapBackdrop(layoutWallpaperDraft);
+            if(restoreHomes)RefreshDisplayWidgetPositions(false);
             RevealReadyLayoutWidgets(additions);
             if((pending.Length>0||changedBackdrop)&&SaveProfile()&&changedBackdrop)RemoveUnreferencedWallpaper(oldBackdrop);
         }finally{ClearDesktopDraft();}
     }
-    string RememberLayout(string name,bool withWallpaper=false,string replace=null,PresetArtworkCapture preparedSnapshot=null){
+    string RememberLayout(string name,bool withWallpaper=false,string replace=null,PresetArtworkCapture preparedSnapshot=null,bool committedOnly=false){
         name=(name??"").Trim();
         var error=ValidateWallpaperLayoutName(name,replace,replace==null);
         if(error!=null)return error;
         if(replace!=null&&!String.Equals(replace,name,StringComparison.Ordinal))
             return L("Сначала выберите раскладку для обновления.","Select the layout to update first.");
-        var snapshot=p.Layout.Where(entry=>DesktopMapVisible(entry.Key)&&tiles.ContainsKey(entry.Key)).ToDictionary(entry=>entry.Key,entry=>{
-            Point d=LayoutTilePoint(entry.Key);
-            Size size;bool staged=layoutSizeDraft.TryGetValue(entry.Key,out size);
+        var snapshot=p.Layout.Where(entry=>(committedOnly?entry.Value.Visible:DesktopMapVisible(entry.Key))&&tiles.ContainsKey(entry.Key)).ToDictionary(entry=>entry.Key,entry=>{
+            var home=new Point(entry.Value.X,entry.Value.Y);
+            Point d; if(committedOnly||!layoutDraft.TryGetValue(entry.Key,out d))d=home;
+            Size size=default(Size);bool staged=!committedOnly&&layoutSizeDraft.TryGetValue(entry.Key,out size);
             return new StudioCoordinate{X=d.X,Y=d.Y,Width=staged?size.Width:entry.Value.Width,Height=staged?size.Height:entry.Value.Height};
         });
         if(snapshot.Count==0&&!withWallpaper)return L("Нет виджетов для сохранения.","There are no widgets to save.");
@@ -563,9 +567,12 @@ public partial class Desk {
             Placement pos;Window tile;
             if(item.Value==null||!p.Layout.TryGetValue(item.Key,out pos)||!tiles.TryGetValue(item.Key,out tile)||pos.Locked)continue;if(!pos.Visible&&!StageWidgetOnMap(item.Key))continue;
             double x=item.Value.X,y=item.Value.Y;
-            if(Double.IsNaN(x)||Double.IsInfinity(x)||Double.IsNaN(y)||Double.IsInfinity(y))continue;
+            if(!(Math.Abs(x)<=1000000&&Math.Abs(y)<=1000000))continue;
             if(ValidDesktopDimension(item.Value.Width)&&ValidDesktopDimension(item.Value.Height))SetDesktopSizeDraft(item.Key,new Size(item.Value.Width,item.Value.Height));
-            SetLayoutDraft(item.Key,LimitTilePosition(area,LayoutTileSize(item.Key),new Point(x,y)));
+            if(Math.Abs(pos.X-x)>.0001||Math.Abs(pos.Y-y)>.0001){
+                // Project the preview onto a connected screen without overwriting the saved home.
+                layoutDraft[item.Key]=new Point(x,y);layoutPresetHomes.Add(item.Key);
+            }
         }
         return true;
     }
@@ -914,6 +921,20 @@ public partial class Desk {
             finally{if(prepared!=null)RemoveUnreferencedWallpaper(prepared.Key);savingPreset=false;presetSave.IsEnabled=true;}
         };
         presetSave=NewWallpaperPresetForm(nameBox,attach=>persistPreset(attach,false));presetBox.Children.Add(presetSave);
+        var backup=StudioButton(L("Сделать резервную копию","Back up layout"),()=>{
+            if(savingPreset)return;
+            var stamp=DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss",CultureInfo.InvariantCulture);
+            var prefix=L("Копия ","Backup ")+stamp;
+            var name=prefix;
+            for(int i=2;i<=64&&p.LayoutPresets.Keys.Any(x=>String.Equals(x,name,StringComparison.OrdinalIgnoreCase));i++)
+                name=prefix+" "+i.ToString(CultureInfo.InvariantCulture);
+            var error=RememberLayout(name,committedOnly:true);
+            presetMessage.Text=error??L("Копия сохранена. Её можно выбрать и восстановить здесь.","Backup saved. Select it here to restore.");
+            if(error==null){fillPresets();presetSelector.SelectedItem=name;}
+        });
+        backup.Name="BackupDesktopLayout";
+        backup.ToolTip=L("Сохраняет применённые позиции и размеры. Без обоев и черновика.","Saves applied positions and sizes, without wallpaper or pending changes.");
+        presetBox.Children.Add(backup);
         var manage=new StackPanel();
         var manageName=new TextBox{MaxLength=32,Margin=new Thickness(0,4,0,4),ToolTip=L("Новое имя для переименования или копии","New name for rename or copy")};
         System.Windows.Automation.AutomationProperties.SetName(manageName,L("Новое имя для переименования или копии","New name for rename or copy"));

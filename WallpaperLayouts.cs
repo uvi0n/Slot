@@ -402,6 +402,33 @@ public partial class Desk {
                 WallpaperPresetKeys.ContainsKey(copy)&&WriteWallpaperLayout(copy,null,null,null,null)==null&&!WallpaperPresetEnginePaths.ContainsKey(copy),
                 "Explicit replacement removes stale attachments without touching copies, and deletion clears engine metadata");
             RemoveWallpaperLayoutEntry(renamed);RemoveWallpaperLayoutEntry(without);
+            var clock=p.Layout["clock"];var clockTile=tiles["clock"];
+            double oldX=clock.X,oldY=clock.Y,oldLeft=clockTile.Left,oldTop=clockTile.Top;
+            bool oldVisible=clock.Visible,oldLocked=clock.Locked;
+            const string backup="Backup fixture";
+            try{
+                var bounds=RealLayoutBounds();
+                var home=new Point(bounds.Left-800,bounds.Top+120);
+                var projected=LiveDisplayWidgetPosition(LayoutTileSize("clock"),home);
+                clock.Visible=true;clock.Locked=false;clock.X=home.X;clock.Y=home.Y;
+                clockTile.Left=projected.X;clockTile.Top=projected.Y;
+                SetLayoutDraft("clock",new Point(projected.X+42,projected.Y));
+                CheckStudio(RememberLayout(backup,committedOnly:true)==null&&p.LayoutPresets[backup]["clock"].X==home.X&&
+                    !WallpaperPresetKeys.ContainsKey(backup),
+                    "A layout backup uses committed home positions, not drafts, projected positions or wallpaper");
+                ClearDesktopDraft();
+                clock.X=projected.X;clock.Y=projected.Y;
+                CheckStudio(PreviewLayout(backup,bounds)&&layoutPresetHomes.Contains("clock")&&layoutDraft["clock"]==home&&
+                    LayoutTilePoint("clock")==LiveDisplayWidgetPosition(LayoutTileSize("clock"),home),
+                    "Preview projects a disconnected home without replacing the saved position");
+                CommitLayoutDraft();
+                CheckStudio(clock.X==home.X&&clock.Y==home.Y&&!layoutPresetHomes.Any(),
+                    "Applying a backup restores the original monitor coordinates");
+            }finally{
+                ClearDesktopDraft();RemoveWallpaperLayoutEntry(backup);
+                clock.X=oldX;clock.Y=oldY;clock.Visible=oldVisible;clock.Locked=oldLocked;
+                clockTile.Left=oldLeft;clockTile.Top=oldTop;
+            }
         }finally{
             ClearDesktopDraft();hidden.Visible=visible;hidden.Locked=locked;
             p.StudioSelectedWallpaper=savedWallpaper;p.StudioNeutralLayout=neutral;
