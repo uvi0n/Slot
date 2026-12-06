@@ -934,7 +934,8 @@ public partial class Desk {
         });
         backup.Name="BackupDesktopLayout";
         backup.ToolTip=L("Сохраняет применённые позиции и размеры. Без обоев и черновика.","Saves applied positions and sizes, without wallpaper or pending changes.");
-        presetBox.Children.Add(backup);
+        presetBox.Children.Insert(presetBox.Children.IndexOf(presetSave),backup);
+        presetBox.Children.Insert(presetBox.Children.IndexOf(presetSave),presetMessage);
         var manage=new StackPanel();
         var manageName=new TextBox{MaxLength=32,Margin=new Thickness(0,4,0,4),ToolTip=L("Новое имя для переименования или копии","New name for rename or copy")};
         System.Windows.Automation.AutomationProperties.SetName(manageName,L("Новое имя для переименования или копии","New name for rename or copy"));
@@ -968,7 +969,7 @@ public partial class Desk {
             wallpaperOnly.IsEnabled=wallpaperAndLayout.IsEnabled=CanApplySlot12PresetWallpaper(name);
         };
         presetSelector.SelectionChanged+=(sender,args)=>enablePresetActions();
-        enablePresetActions();presetBox.Children.Add(management);presetBox.Children.Add(presetMessage);
+        enablePresetActions();presetBox.Children.Add(management);
         presetBox.Children.Add(BuildPortableSetupPanel(()=>{if(draw!=null)draw();}));
         var viewport=CreateDesktopMapViewport(map,mapSize,scale=>{mapVisualScale=scale;paintGrid();zoomControls();},out setZoom);
         var frame=StudioCard(viewport,8);frame.ClipToBounds=true;page.Children.Add(frame);

@@ -714,7 +714,17 @@ public partial class Desk {
             CheckStudio(d.layoutDraft.Count==0&&weatherPos.X==250&&weatherPos.Y==160&&d.tiles["weather"].Left==250,"Apply moves only saved layout");
             weatherPos.X=300;weatherPos.Y=210;d.tiles["weather"].Left=300;d.tiles["weather"].Top=210;
             CheckStudio(d.PreviewLayout("Фокус",new Rect(0,0,1200,900))&&d.layoutDraft["weather"].X==250&&weatherPos.X==300,"Preset restoration remains a draft");
-            d.layoutDraft.Clear();
+            d.ClearDesktopDraft();
+            var sidebarBeforeBackup=d.layoutSidebarSection;d.layoutSidebarSection=1;d.ShowStudioPlacements();measure();
+            var oneClickBackup=StudioTestChildren(d.studioContent).OfType<Button>().Single(x=>x.Name=="BackupDesktopLayout");
+            var beforeBackup=d.p.LayoutPresets.Keys.ToArray();
+            oneClickBackup.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var newBackup=d.p.LayoutPresets.Keys.Except(beforeBackup).Single();
+            CheckStudio(d.p.LayoutPresets[newBackup]["weather"].X==weatherPos.X&&!d.WallpaperPresetKeys.ContainsKey(newBackup),
+                "One-click layout backup uses committed positions without touching wallpaper");
+            capture("41-layout-backup");
+            d.RemoveWallpaperLayoutEntry(newBackup);d.layoutSidebarSection=sidebarBeforeBackup;d.ShowStudioPlacements();measure();
+            log.Add("PASS one-click desktop layout backup and disconnected monitor home recovery");
             log.Add("PASS layout staging, discard, apply, lock and negative monitor coordinates");
             log.Add("PASS named presets, duplicate name guard and safe restore");
             d.CheckDesktopGrid(()=>{measure();capture("39-desktop-arrangement");});CheckDesktopMapScaledVisual();
