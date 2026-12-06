@@ -42,7 +42,7 @@ public partial class Desk {
     }
     public Desk(bool background) {
         p=Read();layoutSnapGrid=p.DesktopSnapGrid;layoutSnapEdges=p.DesktopSnapEdges; englishUi=p.UiLanguage=="en"; Language=System.Windows.Markup.XmlLanguage.GetLanguage(UiCulture.Name);
-        status=L("Ожидаю плеер","Waiting for a player");performer=L("Включите музыку на компьютере","Play something on your PC");MigrateMedia(); Title=BrandName; var area=SystemParameters.WorkArea;Width=Math.Min(1100,area.Width*.90);Height=Math.Min(740,area.Height*.88);MinWidth=Math.Min(740,Width);MinHeight=Math.Min(420,Height);
+        status=L("Ожидаю плеер","Waiting for a player");performer=L("Включите музыку на компьютере","Play something on your PC");MigrateMedia(); Title=BrandName; var area=SystemParameters.WorkArea;Width=Math.Min(810,area.Width*.90);Height=Math.Min(568,area.Height*.88);MinWidth=Math.Min(740,Width);MinHeight=Math.Min(420,Height);
         Background=ColorBrush("#111722"); WindowStartupLocation=WindowStartupLocation.CenterScreen;
         RegisterSlot12Cards();Shell();
         for(int i=0;i<ids.Length;i++) {
@@ -55,6 +55,7 @@ public partial class Desk {
             Card(id,DefaultWidgetName(i),IconFor(id));
         }
         CreateSlot12Tiles(); RestoreExtras(); ApplyTheme(); minute.Tick+=delegate { Tick(); };
+        if(!IsDesignSelfTest)ShowSlotHome();
         if(IsDesignSelfTest){InitializeSlotHistory();UpdateClock();UpdateExtras();return;}
         ProvisionFirstRunStartup();InitializeSlotHistory();
         tray.Icon=System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location); Icon=System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(tray.Icon.Handle,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions()); tray.Text=BrandName; tray.Visible=true;
@@ -73,7 +74,7 @@ public partial class Desk {
     void Toggle(string id){
         var pos=p.Layout[id];pos.Visible=!pos.Visible;
         if(pos.Visible){if(!IsDesignSelfTest&&!WidgetsSuppressed&&!TileHiddenByMusicIdle(id,pos))tiles[id].Show();} else {if(IsNote(id))notes[id].Flush();tiles[id].Hide();}
-        Sync(id);Filter();Save();Tick();UpdatePlayer();if(refreshPlacementPage!=null)refreshPlacementPage();
+        Sync(id);Filter();Save();Tick();UpdatePlayer();if(refreshPlacementPage!=null)refreshPlacementPage();else if(studioSection==SlotHomeSection)ShowSlotHome();
     }
     static Size ResponsiveTileBaseline(string id,Placement pos){
         id=WidgetKind(id);

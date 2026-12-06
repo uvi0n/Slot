@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
   <title>Slot</title>
-  <rect x="1" y="1" width="126" height="126" rx="27" fill="#102c4a"/>
+  <rect x="1" y="1" width="126" height="126" rx="27" fill="#223244"/>
   <rect x="32" y="35" width="30" height="30" rx="7" fill="#507fac"/>
-  <rect x="65" y="31.5" width="30" height="30" rx="7" fill="#afe0f7"/>
+  <rect x="65" y="31.5" width="30" height="30" rx="7" fill="#81bdff"/>
   <rect x="32" y="68" width="30" height="30" rx="7" fill="#507fac"/>
   <rect x="65" y="68" width="30" height="30" rx="7" fill="#507fac"/>
 </svg>

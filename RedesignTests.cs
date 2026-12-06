@@ -176,6 +176,7 @@ public partial class Desk {
             Action measure=()=>{d.stage.Measure(new Size(1100,740));d.stage.Arrange(new Rect(0,0,1100,740));d.stage.UpdateLayout();};
             measure();
             CheckStudio(d.Title=="Slot"&&System.Diagnostics.FileVersionInfo.GetVersionInfo(OwnPath).ProductName=="Slot","Slot product name in the UI and executable metadata");
+            d.CheckSlotOverview(measure,capture);log.Add("PASS approved Slot overview dark/light and routes");
             CheckBakedWallpaperPanel();log.Add("PASS baked glass panel compositor leaves surrounding wallpaper untouched");
             d.EditWidget(CanvasPanelId);measure();
             var glassSettings=StudioTestChildren(d.stage.Children[1]).OfType<Button>().ToList();
@@ -831,7 +832,7 @@ public partial class Desk {
             foreach(var v in appPalettes){
                 var selected=themeCards.Single(b=>Equals(b.Tag,v.Id));selected.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 StudioTestClick(settings,"Сохранить");measure();
-                CheckStudio(d.p.Theme==v.Id&&StudioBase.Color==ColorBrush(v.Base).Color&&d.WidgetTheme(d.p.Layout["clock"])==v.Id&&d.WidgetTheme(explicitStyle)=="Glacier","Shell theme and inheritance: "+v.Id);
+                CheckStudio(d.p.Theme==v.Id&&StudioBase.Color==ColorBrush(d.EffectiveSlotInterface().Base).Color&&d.WidgetTheme(d.p.Layout["clock"])==v.Id&&d.WidgetTheme(explicitStyle)=="Glacier","Shell theme and inheritance: "+v.Id);
                 CheckStudio(WidgetColor(d.p.Layout["clock"],"text")==previousClockText,"Theme switch preserves explicit color");
                 if(v.Id=="Paper"||v.Id=="Orchid")capture("12-theme-"+v.Id);
             }

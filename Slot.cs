@@ -24,6 +24,7 @@ public class Profile {
     public Dictionary<string,Placement> StarterStyleOverrides=new Dictionary<string,Placement>(StringComparer.Ordinal);
     public string UiLanguage = "ru"; public Dictionary<string,Dictionary<string,Slot12ModeEntry>> DesktopModes=new Dictionary<string,Dictionary<string,Slot12ModeEntry>>();
     public string Theme = "Midnight", Accent = "", City = "", Zone = "";
+    public string SlotInterface = "";
     public double X = 50, Y = 60, Scale = 1, Latitude, Longitude;
     public Dictionary<string,string> ThemeAccents=new Dictionary<string,string>(); public bool AutoUpdate=true, HideSwitcher=true, StayDesktop=true, MonthGrid=true, Monday=true, Weekends=true; public string ImageFile="",GifFile=""; public Dictionary<string,string> Titles=new Dictionary<string,string>(); public Dictionary<string,string[]> Blocks=new Dictionary<string,string[]>();
     public bool Clock = true, Weather = true;
@@ -501,8 +502,9 @@ public partial class Desk : Window {
         var w=new Window{Title=L("Настройки Slot","Slot Settings")};editor=w;w.Closed+=(s,e)=>editor=null;
         var appearance=new StackPanel();var motion=new StackPanel();var desktop=new StackPanel();var weatherPanel=new StackPanel();var advanced=new StackPanel();
         appearance.Children.Add(StudioTitle(L("Оформление приложения","App appearance"),21));
-        var intro=Label(L("Виджеты наследуют эту тему, если у них не выбрано своё оформление.","Widgets inherit this theme unless you set their appearance individually."),13,StudioMuted);intro.TextWrapping=TextWrapping.Wrap;appearance.Children.Add(intro);
+        var intro=Label(L("Тема окна не меняет цвет виджетов. Их общий стиль можно выбрать ниже.","The interface theme does not recolor widgets. Choose their shared style below."),13,StudioMuted);intro.TextWrapping=TextWrapping.Wrap;appearance.Children.Add(intro);
         appearance.Children.Add(StudioTitle(L("Язык интерфейса","Interface language"),15));
+        appearance.Children.Add(SlotInterfaceSelector());
         var language=new ComboBox{Name="UiLanguageSelector",ItemsSource=new[]{"Русский","English"},
             SelectedIndex=p.UiLanguage=="en"?1:0,Visibility=Visibility.Collapsed};
         appearance.Children.Add(language);

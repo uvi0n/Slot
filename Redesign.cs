@@ -70,29 +70,30 @@ public partial class Desk {
         SetDesktopMapRail(name=="Мои виджеты"&&layoutExpanded);
         if(studioNav!=null)foreach(var b in studioNav.Children.OfType<Button>()){
             bool selected=Equals(b.Tag,name)||name=="Конструктор"&&Equals(b.Tag,"Библиотека");
-            b.Background=selected?StudioSelected:Brushes.Transparent;b.Foreground=StudioText;
+            if(name==SlotHomeSection&&Equals(b.Tag,"Мои виджеты"))selected=true;
+            b.Background=selected?StudioSelected:Brushes.Transparent;b.Foreground=selected?StudioMint:StudioText;
         }
         if(animate && view is FrameworkElement)AnimateStudio((FrameworkElement)view,8);
     }
     FrameworkElement StudioNavigation(){
         studioNav=new StackPanel{Margin=new Thickness(10,8,10,8)};
-        var brand=new DockPanel{Margin=new Thickness(8,10,0,24)};var logo=new Image{Source=Sample("Mark"),Width=32,Height=32,Margin=new Thickness(0,0,8,0)};
+        var brand=new DockPanel{Margin=new Thickness(8,10,0,14),Visibility=Visibility.Collapsed};var logo=new Image{Source=Sample("Mark"),Width=32,Height=32,Margin=new Thickness(0,0,8,0)};
         brand.Children.Add(logo);brand.Children.Add(StudioTitle(BrandName,20));studioNav.Children.Add(brand);
-        string[] labels={"Библиотека","Мои виджеты","Обои","Настройки"},glyphs={ "\uE80A","\uE7F4","\uEB9F","\uE713" };
+        string[] labels={"Мои виджеты","Библиотека","Обои","Настройки"},glyphs={ "\uE7F4","\uE80A","\uEB9F","\uE713" };
         for(int i=0;i<labels.Length;i++){
             int index=i;string label=labels[i];
-            var b=Flat("",SectionName(label),()=>{if(index==0)ShowStudioLibrary();else if(index==1)ShowStudioPlacements();else if(index==2)ShowWallpaperLibrary();else Settings();});
+            var b=Flat("",SectionName(label),()=>{if(index==0)ShowSlotHome();else if(index==1)ShowStudioLibrary();else if(index==2)ShowWallpaperLibrary();else Settings();});
             var row=new StackPanel{Orientation=Orientation.Horizontal};row.Children.Add(new TextBlock{Text=glyphs[i],FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=17,Width=27,VerticalAlignment=VerticalAlignment.Center,Foreground=StudioMuted});row.Children.Add(new TextBlock{Text=SectionName(label),VerticalAlignment=VerticalAlignment.Center});
-            b.Content=row;b.Tag=label;b.FontSize=14;b.Height=43;b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Margin=new Thickness(0,0,0,5);studioNav.Children.Add(b);
+            b.Content=row;b.Tag=label;b.FontSize=13;b.Height=35;b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Margin=new Thickness(0,0,0,5);studioNav.Children.Add(b);
         }
-        var railContent=new DockPanel();
+        var railContent=new DockPanel{Name="SlotNavigationRail"};
         var version=Label(L("Версия ","Version ")+InstalledVersion,12,StudioMuted);
         version.Name="SidebarVersionLabel";
         var versionLine=new Border{Padding=new Thickness(0,9,0,0),BorderBrush=StudioEdge,BorderThickness=new Thickness(0,1,0,0),Child=version};
         var footer=new StackPanel{Name="SidebarVersionFooter",Margin=new Thickness(18,0,18,12)};
         footer.Children.Add(BuildSidebarUpdate());footer.Children.Add(versionLine);
         DockPanel.SetDock(footer,Dock.Bottom);railContent.Children.Add(footer);railContent.Children.Add(studioNav);
-        return new Border{Width=181,Background=StudioRail,BorderBrush=StudioEdge,BorderThickness=new Thickness(0,0,1,0),Child=railContent};
+        return new Border{Name="SlotNavigationStrip",Width=174,Background=StudioRail,BorderBrush=StudioEdge,BorderThickness=new Thickness(0,0,1,0),Child=railContent};
     }
     static readonly Brush StudioNeutral=ColorBrush("#1C242C");
     static BitmapSource neutralPixels;
@@ -582,7 +583,7 @@ public partial class Desk {
         return StudioNeutral;
     }
     void SetDesktopMapRail(bool expanded){
-        var rail=home.Children.OfType<Border>().FirstOrDefault();
+        var rail=home.Children.OfType<Border>().FirstOrDefault(b=>b.Name=="SlotNavigationStrip");
         if(rail!=null)rail.Visibility=ShowIf(!expanded);
     }
     StackPanel NewWallpaperPresetForm(TextBox nameBox,Action<bool> save){
@@ -628,7 +629,10 @@ public partial class Desk {
     }
     void ShowStudioPlacements(){
         if(editor!=null)editor.Close();
-        var page=new DockPanel{Margin=new Thickness(24,0,14,13)};var title=StudioTitle(SectionName("Мои виджеты"),31);DockPanel.SetDock(title,Dock.Top);page.Children.Add(title);
+        var page=new DockPanel{Margin=new Thickness(24,0,14,13)};var title=StudioTitle(SectionName("Мои виджеты"),31);
+        var layoutTitle=new DockPanel();var overview=StudioButton(L("К обзору","Overview"),ShowSlotHome);overview.Name="SlotMapOverview";
+        DockPanel.SetDock(overview,Dock.Right);layoutTitle.Children.Add(overview);layoutTitle.Children.Add(title);
+        DockPanel.SetDock(layoutTitle,Dock.Top);page.Children.Add(layoutTitle);
         var desc=Label(L("Перетаскивайте виджеты на схеме.","Drag widgets on the map."),13,StudioMuted);desc.Margin=new Thickness(0,3,0,9);DockPanel.SetDock(desc,Dock.Top);page.Children.Add(desc);
         Action refreshWallpaperReturn;
         var wallpaperReturn=BuildDesktopMapWallpaperReturn(out refreshWallpaperReturn);

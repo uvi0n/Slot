@@ -30,9 +30,14 @@ public partial class Desk {
         WindowStyle=WindowStyle.None; ResizeMode=ResizeMode.CanResize;
         System.Windows.Shell.WindowChrome.SetWindowChrome(this,new System.Windows.Shell.WindowChrome{CaptionHeight=0,GlassFrameThickness=new Thickness(0),ResizeBorderThickness=new Thickness(5)});
         Content=stage;stage.Children.Add(home);home.Background=StudioBase;
+        var title=Label("",12,StudioText);title.Margin=new Thickness(12,0,0,0);
+        title.Inlines.Add(new System.Windows.Documents.InlineUIContainer(new Image{Source=Sample("Mark"),Width=19,Height=19,Margin=new Thickness(0,0,7,0)}){BaselineAlignment=BaselineAlignment.Center});
+        title.Inlines.Add(new System.Windows.Documents.Run(L("Slot   ·   Рабочий стол","Slot   ·   Desktop")));
+        var header=Heading(title,false);header.Height=38;header.Background=StudioBase;
+        var chrome=new Border{Child=header,BorderBrush=StudioEdge,BorderThickness=new Thickness(0,0,0,1)};
+        DockPanel.SetDock(chrome,Dock.Top);home.Children.Add(chrome);
         var rail=StudioNavigation();DockPanel.SetDock(rail,Dock.Left);home.Children.Add(rail);
-        var main=new DockPanel{Margin=new Thickness(0,0,0,2)};home.Children.Add(main);
-        var header=Heading(Label("",14,StudioText),false);header.Height=37;DockPanel.SetDock(header,Dock.Top);main.Children.Add(header);
+        var main=new DockPanel();home.Children.Add(main);
         main.Children.Add(studioContent);studioContent.HorizontalContentAlignment=HorizontalAlignment.Stretch;studioContent.VerticalContentAlignment=VerticalAlignment.Stretch;
         galleryContent=StudioLibrary();SetStudioSection("Библиотека",galleryContent,false);
         Styles();if(IsDesignSelfTest)return;StartDesktopWatcher();var handle=new WindowInteropHelper(this).EnsureHandle();HwndSource.FromHwnd(handle).AddHook(HotMessage);

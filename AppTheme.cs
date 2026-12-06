@@ -32,11 +32,13 @@ public partial class Desk {
     static void PaintBrush(SolidColorBrush b,string hex){PaintBrush(b,ColorBrush(hex).Color);}
     static void PaintBrush(SolidColorBrush b,Color color){b.Color=color;}
     void ApplyAppPalette(){
-        var v=Palette(p.Theme);PaintBrush(StudioBase,v.Base);PaintBrush(StudioRail,v.Rail);PaintBrush(StudioPanel,v.Panel);PaintBrush(StudioEdge,v.Edge);
+        var v=EffectiveSlotInterface();PaintBrush(StudioBase,v.Base);PaintBrush(StudioRail,v.Rail);PaintBrush(StudioPanel,v.Panel);PaintBrush(StudioEdge,v.Edge);
         PaintBrush(StudioText,v.Text);PaintBrush(StudioMuted,v.Muted);PaintBrush(StudioSelected,v.Selected);
-        var accent=ColorBrush(ValidAccent(p.Accent)?p.Accent:v.Accent);PaintBrush(StudioMint,accent.Color);
+        var accent=ColorBrush(ValidAccent(p.Accent)?p.Accent:v.Accent);
+        if(lightInterfaceAccentNeedsContrast(v,accent.Color))accent=new SolidColorBrush(ReadableWidgetTone(accent.Color,StudioBase.Color));
+        PaintBrush(StudioMint,accent.Color);
         PaintBrush(StudioOnAccent,((SolidColorBrush)SwatchInk(accent.Color)).Color);
-        bool light=v.Id=="Paper"||v.Id=="Sorbet";
+        bool light=v==slotLight||v.Id=="Paper"||v.Id=="Sorbet";
         PaintBrush(StudioError,light?"#9B2736":"#FFAF9F");PaintBrush(StudioGood,light?"#245B46":"#BEECD3");
         RegisterStudioColors(Application.Current.Resources);
     }
